@@ -301,7 +301,12 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
             self._handle_api_match_data(query)
             return
 
-        # 3. Serve Frontend HTML / Static files
+        # 3. API: Export Executive PDF Tactical Report
+        elif path == "/api/export_pdf":
+            self._handle_api_export_pdf(query)
+            return
+
+        # 4. Serve Frontend HTML / Static files
         if path == "/" or path == "":
             self.path = "/index.html"
         return super().do_GET()
@@ -347,6 +352,44 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self._send_json({"error": f"Erro ao processar partida: {e}"}, status=500)
+
+    def _handle_api_export_pdf(self, query):
+        if "path" not in query:
+            self._send_json({"error": "Parâmetro 'path' obrigatório."}, status=400)
+            return
+
+        raw_path = query["path"][0]
+        root = Path(__file__).resolve().parent.parent.parent
+        log_file = root / raw_path
+
+        if not log_file.exists():
+            self._send_json({"error": f"Arquivo não encontrado: {raw_path}"}, status=404)
+            return
+
+        try:
+            print(f"[*] Gerando relatório executivo PDF para: {log_file.name}...")
+            analyzer = SSLMatchAnalyzer(division="B")
+            analyzer.analyze_log_file(str(log_file))
+
+            import io
+            buf = io.BytesIO()
+            analyzer.generate_pdf_report(buf)
+            pdf_bytes = buf.getvalue()
+
+            stem_clean = log_file.name.replace(".log.gz", "").replace(".log", "")
+            filename = f"relatorio_tatico_{stem_clean}.pdf"
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(pdf_bytes)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(pdf_bytes)
+            print(f"[+] Relatório PDF gerado com sucesso ({len(pdf_bytes)} bytes).")
+        except Exception as e:
+            traceback.print_exc()
+            self._send_json({"error": f"Erro ao gerar relatório PDF: {e}"}, status=500)
 
     def _send_json(self, data_obj, status: int = 200):
         payload = json.dumps(data_obj).encode("utf-8")

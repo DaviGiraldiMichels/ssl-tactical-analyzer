@@ -435,6 +435,7 @@
         <option value="">Carregando lista de partidas...</option>
       </select>
       <button onclick="refreshMatchList()">🔄 Atualizar</button>
+      <button onclick="exportPdfReport()" class="primary" style="background: #0284c7; gap: 6px;">📄 Exportar PDF</button>
     </div>
   </header>
 
@@ -773,6 +774,16 @@
       } catch (err) {
         console.error("Erro ao listar partidas:", err);
       }
+    }
+
+    function exportPdfReport() {
+      const sel = document.getElementById("matchSelect");
+      const path = sel.value;
+      if (!path) {
+        alert("Selecione uma partida antes de exportar o relatório.");
+        return;
+      }
+      window.open(`/api/export_pdf?path=${encodeURIComponent(path)}`, "_blank");
     }
 
     async function loadSelectedMatch() {

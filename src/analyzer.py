@@ -74,6 +74,7 @@ class SSLMatchAnalyzer:
 
     def analyze_log_file(self, log_path: str):
         """Processes an SSL binary log file (.log or .log.gz)."""
+        self.current_log_name = Path(log_path).name
         reader = SSLLogReader(log_path)
         frame_idx = 0
 
@@ -174,6 +175,81 @@ class SSLMatchAnalyzer:
             report_gen.generate_html_report(output_html_path)
 
         return report_gen.generate_terminal_summary()
+
+    def generate_pdf_report(self, output_pdf_target) -> bytes:
+        """Generates an executive PDF tactical match report."""
+        from src.visualizer.report_pdf import TacticalPDFReportGenerator
+
+        events = []
+        for p in self.pass_analyzer.detected_passes:
+            events.append(
+                {
+                    "type": "pass",
+                    "t": p.timestamp_start,
+                    "team": p.team,
+                    "desc": f"Passe #{p.passer_id} -> #{p.receiver_id} ({p.outcome.capitalize()}, {p.distance:.1f}m)",
+                }
+            )
+        for s in self.xg_analyzer.yellow_stats.shots:
+            events.append(
+                {
+                    "type": "shot",
+                    "t": s.timestamp,
+                    "team": "yellow",
+                    "desc": f"Finalização Amarela #{s.shooter_id} (xG: {s.xg:.2f}, {s.distance_to_goal:.1f}m)",
+                }
+            )
+        for s in self.xg_analyzer.blue_stats.shots:
+            events.append(
+                {
+                    "type": "shot",
+                    "t": s.timestamp,
+                    "team": "blue",
+                    "desc": f"Finalização Azul #{s.shooter_id} (xG: {s.xg:.2f}, {s.distance_to_goal:.1f}m)",
+                }
+            )
+        for d in self.defense_analyzer.events:
+            if d.event_type == "goalkeeper_save":
+                events.append(
+                    {
+                        "type": "save",
+                        "t": d.timestamp,
+                        "team": d.team,
+                        "desc": f"Defesa do Goleiro #{d.actor_id} (xG Salvo: {d.shot_xg_saved:.2f})",
+                    }
+                )
+            elif d.event_type == "tackle":
+                events.append(
+                    {
+                        "type": "tackle",
+                        "t": d.timestamp,
+                        "team": d.team,
+                        "desc": f"Roubo de Bola #{d.actor_id} sobre #{d.target_opponent_id}",
+                    }
+                )
+        events.sort(key=lambda x: x["t"])
+
+        pdf_gen = TacticalPDFReportGenerator(
+            match_name=getattr(self, "current_log_name", "SSL_Match"),
+            division=self.division,
+            duration_sec=self.possession_analyzer.stats.total_time_sec,
+            yellow_name=self.yellow_team_name,
+            blue_name=self.blue_team_name,
+            possession=self.possession_analyzer.stats,
+            yellow_passing=self.pass_analyzer.yellow_stats,
+            blue_passing=self.pass_analyzer.blue_stats,
+            yellow_shots=self.xg_analyzer.yellow_stats,
+            blue_shots=self.xg_analyzer.blue_stats,
+            yellow_defense=self.defense_analyzer.yellow_stats,
+            blue_defense=self.defense_analyzer.blue_stats,
+            yellow_kinematics=self.kinematics_analyzer.yellow_stats,
+            blue_kinematics=self.kinematics_analyzer.blue_stats,
+            formations=self.formations_analyzer.export_summary(),
+            events=events,
+            field_length=self.field_length,
+            field_width=self.field_width,
+        )
+        return pdf_gen.generate_pdf(output_pdf_target)
 
     def export_keyframe_pitch(self, frame_index: int, output_png_path: str):
         """Renders and saves a specific snapshot frame onto the 2D pitch."""

@@ -32,6 +32,11 @@ def main():
         help="Diretório onde relatórios HTML e imagens de pitch serão salvos",
     )
     parser.add_argument(
+        "--pdf",
+        default=None,
+        help="Caminho de saída opcional para exportação de relatório executivo em PDF",
+    )
+    parser.add_argument(
         "--save-pitch-frame",
         type=int,
         default=None,
@@ -55,8 +60,12 @@ def main():
     html_report_path = out_dir / "relatorio_tatico.html"
     summary_text = analyzer.generate_report(output_html_path=str(html_report_path))
 
+    pdf_report_path = Path(args.pdf) if args.pdf else (out_dir / "relatorio_tatico.pdf")
+    analyzer.generate_pdf_report(str(pdf_report_path))
+
     print(summary_text)
     print(f"\n[+] Relatório HTML interativo salvo em: {html_report_path}")
+    print(f"[+] Relatório executivo em PDF salvo em: {pdf_report_path}")
 
     # Export keyframe if requested or if snapshots exist
     if args.save_pitch_frame is not None:

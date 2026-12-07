@@ -177,3 +177,140 @@ class SSLPitchVisualizer:
             plt.close(fig)
 
         return fig
+
+    def generate_tactical_summary_figure(
+        self,
+        yellow_positions: Dict[int, Tuple[float, float]],
+        blue_positions: Dict[int, Tuple[float, float]],
+        yellow_pass_matrix: Optional[Dict[int, Dict[int, int]]] = None,
+        blue_pass_matrix: Optional[Dict[int, Dict[int, int]]] = None,
+        yellow_hull: Optional[List[Tuple[float, float]]] = None,
+        blue_hull: Optional[List[Tuple[float, float]]] = None,
+        yellow_centroid: Optional[Tuple[float, float]] = None,
+        blue_centroid: Optional[Tuple[float, float]] = None,
+        ball_heatmap: Optional[np.ndarray] = None,
+        output_path: Optional[str] = None,
+        title: str = "Resumo Tático Coletivo e Posicionamento Médio",
+    ) -> plt.Figure:
+        """Renders match-level tactical overview with pass networks, convex hulls, and centroids."""
+        fig, ax = self.create_pitch_figure(figsize=(10, 6.8))
+
+        hl = self.length / 2.0
+        hw = self.width / 2.0
+
+        # 1. Ball heatmap overlay if provided
+        if ball_heatmap is not None and np.max(ball_heatmap) > 0.0:
+            ax.imshow(
+                ball_heatmap,
+                extent=[-hl, hl, -hw, hw],
+                origin="upper",
+                cmap="YlOrRd",
+                alpha=0.35,
+                interpolation="bilinear",
+            )
+
+        # 2. Convex Hulls
+        if yellow_hull and len(yellow_hull) >= 3:
+            poly_y = patches.Polygon(
+                yellow_hull,
+                closed=True,
+                facecolor="yellow",
+                edgecolor="#ca8a04",
+                alpha=0.20,
+                ls="--",
+                lw=2,
+                zorder=2,
+            )
+            ax.add_patch(poly_y)
+
+        if blue_hull and len(blue_hull) >= 3:
+            poly_b = patches.Polygon(
+                blue_hull,
+                closed=True,
+                facecolor="#3b82f6",
+                edgecolor="#1d4ed8",
+                alpha=0.20,
+                ls="--",
+                lw=2,
+                zorder=2,
+            )
+            ax.add_patch(poly_b)
+
+        # 3. Pass Network Edges
+        if yellow_pass_matrix:
+            for p_id, targets in yellow_pass_matrix.items():
+                if p_id not in yellow_positions:
+                    continue
+                p1 = yellow_positions[p_id]
+                for r_id, count in targets.items():
+                    if r_id not in yellow_positions or p_id == r_id:
+                        continue
+                    p2 = yellow_positions[r_id]
+                    lw = min(4.0, max(1.0, count * 0.8))
+                    ax.annotate(
+                        "",
+                        xy=p2,
+                        xytext=p1,
+                        arrowprops=dict(
+                            arrowstyle="-|>",
+                            color="#eab308",
+                            lw=lw,
+                            alpha=0.65,
+                            mutation_scale=10,
+                        ),
+                        zorder=3,
+                    )
+
+        if blue_pass_matrix:
+            for p_id, targets in blue_pass_matrix.items():
+                if p_id not in blue_positions:
+                    continue
+                p1 = blue_positions[p_id]
+                for r_id, count in targets.items():
+                    if r_id not in blue_positions or p_id == r_id:
+                        continue
+                    p2 = blue_positions[r_id]
+                    lw = min(4.0, max(1.0, count * 0.8))
+                    ax.annotate(
+                        "",
+                        xy=p2,
+                        xytext=p1,
+                        arrowprops=dict(
+                            arrowstyle="-|>",
+                            color="#60a5fa",
+                            lw=lw,
+                            alpha=0.65,
+                            mutation_scale=10,
+                        ),
+                        zorder=3,
+                    )
+
+        # 4. Robot Nodes at average positions
+        for r_id, (rx, ry) in yellow_positions.items():
+            circle = patches.Circle((rx, ry), self.robot_radius * 1.3, facecolor="#eab308", edgecolor="#713f12", lw=2, zorder=5)
+            ax.add_patch(circle)
+            ax.text(rx, ry, str(r_id), color="black", fontsize=9, fontweight="bold", ha="center", va="center", zorder=6)
+
+        for r_id, (rx, ry) in blue_positions.items():
+            circle = patches.Circle((rx, ry), self.robot_radius * 1.3, facecolor="#3b82f6", edgecolor="#1e3a8a", lw=2, zorder=5)
+            ax.add_patch(circle)
+            ax.text(rx, ry, str(r_id), color="white", fontsize=9, fontweight="bold", ha="center", va="center", zorder=6)
+
+        # 5. Centroids
+        if yellow_centroid:
+            cx, cy = yellow_centroid
+            ax.plot(cx, cy, marker="P", markersize=11, color="#eab308", markeredgecolor="black", markeredgewidth=1.5, zorder=7)
+            ax.text(cx, cy - 0.35, "Centroide Y", color="#fef08a", fontsize=8, fontweight="bold", ha="center", zorder=8)
+
+        if blue_centroid:
+            cx, cy = blue_centroid
+            ax.plot(cx, cy, marker="P", markersize=11, color="#38bdf8", markeredgecolor="black", markeredgewidth=1.5, zorder=7)
+            ax.text(cx, cy - 0.35, "Centroide B", color="#bae6fd", fontsize=8, fontweight="bold", ha="center", zorder=8)
+
+        ax.set_title(title, color="white", fontsize=12, fontweight="bold", pad=10)
+
+        if output_path:
+            fig.savefig(output_path, dpi=150, bbox_inches="tight")
+            plt.close(fig)
+
+        return fig
