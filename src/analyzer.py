@@ -14,6 +14,7 @@ from src.metrics.kinematics import KinematicsAnalyzer
 from src.metrics.passing import PassAnalyzer
 from src.metrics.pitch_control import PitchControlAnalyzer, SpatialSnapshotMetrics
 from src.metrics.possession import PossessionAnalyzer
+from src.metrics.transitions import TransitionAnalyzer
 from src.metrics.xg import ExpectedGoalsAnalyzer
 from src.parser.binary_reader import SSLLogReader
 from src.parser.cleaner import MatchSnapshot, SSLDataCleaner
@@ -62,6 +63,7 @@ class SSLMatchAnalyzer:
             field_length=self.field_length,
             field_width=self.field_width,
         )
+        self.transition_analyzer = TransitionAnalyzer(field_length_meters=self.field_length)
 
         self.pitch_viz = SSLPitchVisualizer(division=division)
 
@@ -98,6 +100,7 @@ class SSLMatchAnalyzer:
                 self.heatmap_analyzer.update_dimensions(self.field_length, self.field_width)
                 self.formations_analyzer.field_length = self.field_length
                 self.formations_analyzer.field_width = self.field_width
+                self.transition_analyzer.field_length = self.field_length
 
             elif isinstance(decoded, RefereeState):
                 self.cleaner.update_referee(decoded)
@@ -136,9 +139,10 @@ class SSLMatchAnalyzer:
             shot = self.xg_analyzer.blue_stats.shots[-1]
             self.defense_analyzer.register_incoming_shot("blue", shot.xg, shot.timestamp)
 
-        # 3. Defensive Actions (Tackles, Recoveries, Goalkeeper Saves)
+        # 3. Defensive Actions & Tactical Transitions / Pressing
         current_team, current_bot = self.possession_analyzer.evaluate_frame(snapshot)
         self.defense_analyzer.process_snapshot(snapshot, current_team, current_bot)
+        self.transition_analyzer.process_snapshot(snapshot, current_team, current_bot)
 
         # 4. Kinematics (Distance, Speeds, Sprints)
         self.kinematics_analyzer.process_snapshot(snapshot)
@@ -154,6 +158,31 @@ class SSLMatchAnalyzer:
         # 7. Tactical Formations & Team Geometry
         self.formations_analyzer.process_snapshot(snapshot)
 
+    def get_transitions_summary(self) -> dict:
+        """Returns aggregated transition & pressing metrics including PPDA."""
+        y_def_actions = (
+            self.defense_analyzer.yellow_stats.tackles_won
+            + self.pass_analyzer.blue_stats.intercepted_passes
+        )
+        b_def_actions = (
+            self.defense_analyzer.blue_stats.tackles_won
+            + self.pass_analyzer.yellow_stats.intercepted_passes
+        )
+        return self.transition_analyzer.export_summary(
+            yellow_passes_total=self.pass_analyzer.yellow_stats.total_passes,
+            blue_passes_total=self.pass_analyzer.blue_stats.total_passes,
+            yellow_def_actions=y_def_actions,
+            blue_def_actions=b_def_actions,
+        )
+
+    def get_pitch_control_averages(self):
+        """Returns average (yellow_pct, blue_pct) spatial dominance over sampled frames."""
+        if not self.spatial_history:
+            return 50.0, 50.0
+        avg_y = sum(s.yellow_control_pct for s in self.spatial_history) / len(self.spatial_history)
+        avg_b = sum(s.blue_control_pct for s in self.spatial_history) / len(self.spatial_history)
+        return avg_y, avg_b
+
     def generate_report(self, output_html_path: Optional[str] = None) -> str:
         """Returns terminal report text and optionally generates an HTML report."""
         report_gen = TacticalReportGenerator(
@@ -167,6 +196,7 @@ class SSLMatchAnalyzer:
             yellow_kinematics=self.kinematics_analyzer.yellow_stats,
             blue_kinematics=self.kinematics_analyzer.blue_stats,
             spatial_history=self.spatial_history,
+            transitions=self.get_transitions_summary(),
             yellow_team_name=self.yellow_team_name,
             blue_team_name=self.blue_team_name,
         )
@@ -227,7 +257,19 @@ class SSLMatchAnalyzer:
                         "desc": f"Roubo de Bola #{d.actor_id} sobre #{d.target_opponent_id}",
                     }
                 )
+        for tr in self.transition_analyzer.events:
+            label = "Transição Rápida" if tr.event_type == "fast_transition" else "Pressão Pós-Perda"
+            events.append(
+                {
+                    "type": "transition",
+                    "t": tr.timestamp,
+                    "team": tr.team,
+                    "desc": f"{label} ({tr.distance_progressed_m:.1f}m em {tr.duration_sec:.1f}s)",
+                }
+            )
         events.sort(key=lambda x: x["t"])
+
+        avg_y_ctrl, avg_b_ctrl = self.get_pitch_control_averages()
 
         pdf_gen = TacticalPDFReportGenerator(
             match_name=getattr(self, "current_log_name", "SSL_Match"),
@@ -245,6 +287,8 @@ class SSLMatchAnalyzer:
             yellow_kinematics=self.kinematics_analyzer.yellow_stats,
             blue_kinematics=self.kinematics_analyzer.blue_stats,
             formations=self.formations_analyzer.export_summary(),
+            transitions=self.get_transitions_summary(),
+            pitch_control_avg=(avg_y_ctrl, avg_b_ctrl),
             events=events,
             field_length=self.field_length,
             field_width=self.field_width,

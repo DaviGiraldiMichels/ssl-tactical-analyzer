@@ -107,7 +107,7 @@
       padding: 10px;
     }
 
-    canvas {
+    #pitchCanvas {
       display: block;
       border-radius: 8px;
       background: #14532d;
@@ -141,6 +141,25 @@
       color: #cbd5e1;
       backdrop-filter: blur(4px);
       z-index: 10;
+    }
+
+    .pc-badge {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+      backdrop-filter: blur(4px);
+      z-index: 10;
+      display: none;
+      gap: 8px;
+      align-items: center;
     }
 
     /* Controls Bar */
@@ -190,6 +209,7 @@
       display: flex;
       gap: 8px;
       align-items: center;
+      flex-wrap: wrap;
     }
 
     button {
@@ -315,6 +335,7 @@
     .event-row.save { border-left-color: #10b981; }
     .event-row.pass { border-left-color: #38bdf8; }
     .event-row.tackle { border-left-color: #a855f7; }
+    .event-row.transition { border-left-color: #facc15; }
 
     .event-row-left {
       display: flex;
@@ -341,6 +362,7 @@
     .tag-save { background: rgba(16, 185, 129, 0.2); color: #10b981; }
     .tag-pass { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
     .tag-tackle { background: rgba(168, 85, 247, 0.2); color: #a855f7; }
+    .tag-transition { background: rgba(250, 204, 21, 0.2); color: #facc15; }
 
     /* Right Side: Tactical Analytics Dashboard */
     .analytics-section {
@@ -446,6 +468,7 @@
     <div class="player-section">
       <div class="pitch-container" id="pitchContainer">
         <div class="ref-badge" id="refBadge">RefBox: STOP</div>
+        <div class="pc-badge" id="pcBadge">🗺️ Domínio: <span class="badge-y" id="pcFrameY">50%</span> vs <span class="badge-b" id="pcFrameB">50%</span></div>
         <div class="div-badge" id="divBadge">Divisão: B (9x6m)</div>
         <canvas id="pitchCanvas" width="800" height="560"></canvas>
       </div>
@@ -482,6 +505,11 @@
             <!-- Formations & Convex Hull Toggle -->
             <label style="font-size: 12px; color: #c084fc; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; margin-left: 8px;">
               <input type="checkbox" id="formationToggle" onchange="drawFrame(currentFrameIdx)"> 📐 Bloco & Formação
+            </label>
+
+            <!-- Pitch Control Overlay Toggle -->
+            <label style="font-size: 12px; color: #34d399; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; margin-left: 8px;">
+              <input type="checkbox" id="pitchControlToggle" onchange="drawFrame(currentFrameIdx)"> 🗺️ Pitch Control
             </label>
 
             <label style="font-size: 12px; color: var(--text-muted); cursor: pointer; margin-left: 8px;">
@@ -530,6 +558,7 @@
             <button class="pill" onclick="setEventFilter('save', this)">🧤 Defesas</button>
             <button class="pill" onclick="setEventFilter('pass', this)">🎯 Passes</button>
             <button class="pill" onclick="setEventFilter('tackle', this)">🛡️ Desarmes</button>
+            <button class="pill" onclick="setEventFilter('transition', this)">⚡ Transições</button>
           </div>
         </div>
         <div class="events-vertical-list" id="eventsVerticalList">
@@ -655,6 +684,45 @@
             <span>Centroide Médio: <span id="centroidY">(0.0, 0.0)</span></span>
             <span>Centroide Médio: <span id="centroidB">(0.0, 0.0)</span></span>
           </div>
+        </div>
+
+        <!-- Transições, Pressão & Pitch Control -->
+        <div class="kpi-card" style="grid-column: span 2;">
+          <h3>Transições, Pressão & Domínio Espacial</h3>
+          <div class="kpi-stat-row">
+            <span>Domínio Espacial Médio (Pitch Control):</span>
+            <span><b class="badge-y" id="pcAvgY">50.0%</b> vs <b class="badge-b" id="pcAvgB">50.0%</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Transições Rápidas (Contra-ataques):</span>
+            <span><b class="badge-y" id="fastTransY">0</b> vs <b class="badge-b" id="fastTransB">0</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Pressão Pós-Perda (Recup. Alta ≤5s):</span>
+            <span><b class="badge-y" id="highPressY">0</b> vs <b class="badge-b" id="highPressB">0</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Tempo Médio de Recuperação:</span>
+            <span><b class="badge-y" id="recTimeY">0.00 s</b> vs <b class="badge-b" id="recTimeB">0.00 s</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Intensidade de Pressão (Marcação ≤0.75m):</span>
+            <span><b class="badge-y" id="pressPctY">0.0%</b> vs <b class="badge-b" id="pressPctB">0.0%</b></span>
+          </div>
+          <div class="kpi-stat-row" style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+            <span>Dist. Média Marcação / PPDA: <span id="pressDistY">0.0m</span> (PPDA <span id="ppdaY">0.0</span>)</span>
+            <span>Dist. Média Marcação / PPDA: <span id="pressDistB">0.0m</span> (PPDA <span id="ppdaB">0.0</span>)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Radar Comparativo Tático -->
+      <div class="kpi-card" style="display: flex; flex-direction: column; align-items: center;">
+        <h3 style="width: 100%;">Radar Tático Comparativo</h3>
+        <canvas id="radarCanvas" width="440" height="290" style="background: transparent; max-width: 100%;"></canvas>
+        <div style="display: flex; gap: 18px; font-size: 12px; margin-top: 4px;">
+          <span class="badge-y">● Time Amarelo</span>
+          <span class="badge-b">● Time Azul</span>
         </div>
       </div>
 
@@ -903,6 +971,28 @@
         document.getElementById("centroidY").textContent = `(${fm.yellow.avg_centroid[0]}, ${fm.yellow.avg_centroid[1]})`;
         document.getElementById("centroidB").textContent = `(${fm.blue.avg_centroid[0]}, ${fm.blue.avg_centroid[1]})`;
       }
+
+      // Pitch Control & Transitions KPIs
+      document.getElementById("pcAvgY").textContent = (k.pitch_ctrl_y ?? 50.0) + "%";
+      document.getElementById("pcAvgB").textContent = (k.pitch_ctrl_b ?? 50.0) + "%";
+
+      const tr = currentMatchData.transitions;
+      if (tr) {
+        document.getElementById("fastTransY").textContent = tr.yellow.fast_transitions;
+        document.getElementById("fastTransB").textContent = tr.blue.fast_transitions;
+        document.getElementById("highPressY").textContent = tr.yellow.high_press_recoveries;
+        document.getElementById("highPressB").textContent = tr.blue.high_press_recoveries;
+        document.getElementById("recTimeY").textContent = tr.yellow.avg_recovery_time_sec.toFixed(2) + " s";
+        document.getElementById("recTimeB").textContent = tr.blue.avg_recovery_time_sec.toFixed(2) + " s";
+        document.getElementById("pressPctY").textContent = tr.yellow.pressing_intensity_pct.toFixed(1) + "%";
+        document.getElementById("pressPctB").textContent = tr.blue.pressing_intensity_pct.toFixed(1) + "%";
+        document.getElementById("pressDistY").textContent = tr.yellow.avg_pressing_dist_m.toFixed(2) + "m";
+        document.getElementById("pressDistB").textContent = tr.blue.avg_pressing_dist_m.toFixed(2) + "m";
+        document.getElementById("ppdaY").textContent = tr.yellow.ppda.toFixed(1);
+        document.getElementById("ppdaB").textContent = tr.blue.ppda.toFixed(1);
+      }
+
+      drawTacticalRadarChart();
     }
 
     // Vertical Event Feed Logic
@@ -950,6 +1040,10 @@
           icon = "🛡️";
           tagClass = "tag-tackle";
           tagText = "DESARME";
+        } else if (e.type === "transition") {
+          icon = "⚡";
+          tagClass = "tag-transition";
+          tagText = e.subtype === "high_press_recovery" ? "PRESSÃO" : "TRANSIÇÃO";
         }
 
         const teamBadge = e.team === "yellow" ? `<span class="badge-y">[Amarelo]</span>` : `<span class="badge-b">[Azul]</span>`;
@@ -1538,11 +1632,210 @@
       ctx.restore();
     }
 
+    // ==========================================
+    // Live Pitch Control (Spearman Model) & Radar Chart
+    // ==========================================
+    let pcOffscreenCanvas = null;
+
+    function drawPitchControlOverlay(f) {
+      const yBots = f.y || [];
+      const bBots = f.b || [];
+      const nx = 45;
+      const ny = 30;
+      const vMax = 2.5;
+      const lambda = 4.0;
+
+      if (!pcOffscreenCanvas) {
+        pcOffscreenCanvas = document.createElement("canvas");
+        pcOffscreenCanvas.width = nx;
+        pcOffscreenCanvas.height = ny;
+      }
+
+      const offCtx = pcOffscreenCanvas.getContext("2d");
+      const imgData = offCtx.createImageData(nx, ny);
+      const data = imgData.data;
+
+      let sumYellow = 0.0;
+
+      for (let r = 0; r < ny; r++) {
+        // Row 0 corresponds to top (+fieldWidth / 2)
+        const wy = (fieldWidth / 2.0) - (r / Math.max(1, ny - 1)) * fieldWidth;
+        for (let c = 0; c < nx; c++) {
+          const wx = (-fieldLength / 2.0) + (c / Math.max(1, nx - 1)) * fieldLength;
+
+          let pY = 0.5;
+          if (yBots.length === 0 && bBots.length === 0) {
+            pY = 0.5;
+          } else if (yBots.length === 0) {
+            pY = 0.0;
+          } else if (bBots.length === 0) {
+            pY = 1.0;
+          } else {
+            let tY = 1e9;
+            for (let i = 0; i < yBots.length; i++) {
+              const d = Math.hypot(wx - yBots[i][1], wy - yBots[i][2]) / vMax;
+              if (d < tY) tY = d;
+            }
+            let tB = 1e9;
+            for (let i = 0; i < bBots.length; i++) {
+              const d = Math.hypot(wx - bBots[i][1], wy - bBots[i][2]) / vMax;
+              if (d < tB) tB = d;
+            }
+            const dt = Math.max(-5.0, Math.min(5.0, tB - tY));
+            pY = 1.0 / (1.0 + Math.exp(-lambda * dt));
+          }
+
+          sumYellow += pY;
+          const idx = (r * nx + c) * 4;
+          const diff = pY - 0.5;
+          const strength = Math.min(1.0, Math.abs(diff) * 2.0);
+
+          if (diff >= 0.02) {
+            // Yellow dominance
+            data[idx] = 234;
+            data[idx + 1] = 179;
+            data[idx + 2] = 8;
+            data[idx + 3] = Math.round(strength * 145);
+          } else if (diff <= -0.02) {
+            // Blue dominance
+            data[idx] = 59;
+            data[idx + 1] = 130;
+            data[idx + 2] = 246;
+            data[idx + 3] = Math.round(strength * 145);
+          } else {
+            // Contested boundary
+            data[idx] = 255;
+            data[idx + 1] = 255;
+            data[idx + 2] = 255;
+            data[idx + 3] = 20;
+          }
+        }
+      }
+
+      offCtx.putImageData(imgData, 0, 0);
+
+      const left = toCanvasX(-fieldLength / 2);
+      const right = toCanvasX(fieldLength / 2);
+      const top = toCanvasY(fieldWidth / 2);
+      const bottom = toCanvasY(-fieldWidth / 2);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(pcOffscreenCanvas, left, top, right - left, bottom - top);
+      ctx.restore();
+
+      const yPct = (sumYellow / (nx * ny)) * 100.0;
+      const bPct = 100.0 - yPct;
+      const badge = document.getElementById("pcBadge");
+      if (badge) {
+        badge.style.display = "flex";
+        document.getElementById("pcFrameY").textContent = yPct.toFixed(1) + "%";
+        document.getElementById("pcFrameB").textContent = bPct.toFixed(1) + "%";
+      }
+    }
+
+    function drawTacticalRadarChart() {
+      const rCanvas = document.getElementById("radarCanvas");
+      if (!rCanvas || !currentMatchData) return;
+      const rCtx = rCanvas.getContext("2d");
+      const w = rCanvas.width;
+      const h = rCanvas.height;
+      rCtx.clearRect(0, 0, w, h);
+
+      const k = currentMatchData.kpis || {};
+      const tr = currentMatchData.transitions || { yellow: {}, blue: {} };
+
+      const maxXg = Math.max(0.5, k.xg_y || 0, k.xg_b || 0);
+      const maxTrans = Math.max(3, (tr.yellow?.fast_transitions || 0) + (tr.yellow?.high_press_recoveries || 0), (tr.blue?.fast_transitions || 0) + (tr.blue?.high_press_recoveries || 0));
+
+      const axes = [
+        { label: "Posse (%)", y: (k.possession_y || 0) / 100.0, b: (k.possession_b || 0) / 100.0 },
+        { label: "Acurácia Passe", y: (k.passes_y_acc || 0) / 100.0, b: (k.passes_b_acc || 0) / 100.0 },
+        { label: "Ataque (xG)", y: (k.xg_y || 0) / maxXg, b: (k.xg_b || 0) / maxXg },
+        { label: "Domínio (Pitch Ctrl)", y: (k.pitch_ctrl_y ?? 50) / 100.0, b: (k.pitch_ctrl_b ?? 50) / 100.0 },
+        { label: "Pressão (%)", y: (tr.yellow?.pressing_intensity_pct || 0) / 100.0, b: (tr.blue?.pressing_intensity_pct || 0) / 100.0 },
+        { label: "Transições", y: ((tr.yellow?.fast_transitions || 0) + (tr.yellow?.high_press_recoveries || 0)) / maxTrans, b: ((tr.blue?.fast_transitions || 0) + (tr.blue?.high_press_recoveries || 0)) / maxTrans },
+      ];
+
+      const cx = w / 2;
+      const cy = h / 2 + 4;
+      const radius = Math.min(w, h) * 0.34;
+      const n = axes.length;
+
+      // Draw concentric rings
+      rCtx.strokeStyle = "#334155";
+      rCtx.lineWidth = 1;
+      [0.25, 0.5, 0.75, 1.0].forEach(level => {
+        rCtx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+          const x = cx + Math.cos(angle) * radius * level;
+          const y = cy + Math.sin(angle) * radius * level;
+          if (i === 0) rCtx.moveTo(x, y);
+          else rCtx.lineTo(x, y);
+        }
+        rCtx.closePath();
+        rCtx.stroke();
+      });
+
+      // Draw spokes and labels
+      rCtx.font = "600 11px sans-serif";
+      rCtx.fillStyle = "#cbd5e1";
+      for (let i = 0; i < n; i++) {
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        const xEnd = cx + Math.cos(angle) * radius;
+        const yEnd = cy + Math.sin(angle) * radius;
+
+        rCtx.beginPath();
+        rCtx.moveTo(cx, cy);
+        rCtx.lineTo(xEnd, yEnd);
+        rCtx.stroke();
+
+        const lx = cx + Math.cos(angle) * (radius + 22);
+        const ly = cy + Math.sin(angle) * (radius + 16);
+        rCtx.textAlign = Math.abs(Math.cos(angle)) < 0.15 ? "center" : (Math.cos(angle) > 0 ? "left" : "right");
+        rCtx.textBaseline = "middle";
+        rCtx.fillText(axes[i].label, lx, ly);
+      }
+
+      const drawPolygon = (key, fill, stroke) => {
+        rCtx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const val = Math.max(0.08, Math.min(1.0, axes[i][key] || 0));
+          const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+          const x = cx + Math.cos(angle) * radius * val;
+          const y = cy + Math.sin(angle) * radius * val;
+          if (i === 0) rCtx.moveTo(x, y);
+          else rCtx.lineTo(x, y);
+        }
+        rCtx.closePath();
+        rCtx.fillStyle = fill;
+        rCtx.fill();
+        rCtx.strokeStyle = stroke;
+        rCtx.lineWidth = 2;
+        rCtx.stroke();
+      };
+
+      drawPolygon("y", "rgba(234, 179, 8, 0.25)", "#eab308");
+      drawPolygon("b", "rgba(59, 130, 246, 0.25)", "#3b82f6");
+    }
+
     function drawFrame(idx) {
       if (!frames[idx]) return;
       const f = frames[idx];
 
       drawEmptyPitch();
+
+      // Check if Pitch Control Overlay is enabled
+      const showPitchControl = document.getElementById("pitchControlToggle")?.checked;
+      if (showPitchControl) {
+        drawPitchControlOverlay(f);
+        drawPitchLinesOnly();
+      } else {
+        const pcBadge = document.getElementById("pcBadge");
+        if (pcBadge) pcBadge.style.display = "none";
+      }
 
       // Check if Spatial Heatmap is enabled
       const showHeatmap = document.getElementById("heatmapToggle")?.checked;

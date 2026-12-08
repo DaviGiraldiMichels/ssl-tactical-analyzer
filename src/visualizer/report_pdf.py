@@ -35,7 +35,6 @@ from src.metrics.kinematics import TeamKinematicsStats
 from src.metrics.passing import PassingStats
 from src.metrics.possession import PossessionStats
 from src.metrics.xg import ShotStats
-from src.visualizer.pitch_2d import SSLPitchVisualizer
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -96,6 +95,8 @@ class TacticalPDFReportGenerator:
         yellow_kinematics: Optional[TeamKinematicsStats] = None,
         blue_kinematics: Optional[TeamKinematicsStats] = None,
         formations: Optional[dict] = None,
+        transitions: Optional[dict] = None,
+        pitch_control_avg: Optional[Tuple[float, float]] = None,
         events: Optional[List[dict]] = None,
         field_length: float = 12.0,
         field_width: float = 9.0,
@@ -116,16 +117,12 @@ class TacticalPDFReportGenerator:
         self.yk = yellow_kinematics or TeamKinematicsStats()
         self.bk = blue_kinematics or TeamKinematicsStats()
         self.formations = formations or {}
+        self.transitions = transitions or {}
+        self.pitch_control_avg = pitch_control_avg or (50.0, 50.0)
         self.events = events or []
         self.field_length = field_length
         self.field_width = field_width
         self.ball_heatmap = ball_heatmap
-
-        self.pitch_viz = SSLPitchVisualizer(
-            division=self.division,
-            field_length_m=self.field_length,
-            field_width_m=self.field_width,
-        )
 
     def generate_pdf(self, output_target) -> bytes:
         """Builds the PDF document into a file path or a BytesIO buffer."""
@@ -210,6 +207,34 @@ class TacticalPDFReportGenerator:
                 fontName="Helvetica-Bold",
                 fontSize=8.5,
                 leading=11,
+                textColor=colors.HexColor("#0f172a"),
+            )
+        )
+        styles.add(
+            ParagraphStyle(
+                "TableHeader",
+                fontName="Helvetica-Bold",
+                fontSize=8.5,
+                leading=11,
+                textColor=colors.white,
+            )
+        )
+        styles.add(
+            ParagraphStyle(
+                "TableHeaderYellow",
+                fontName="Helvetica-Bold",
+                fontSize=8.5,
+                leading=11,
+                textColor=colors.HexColor("#fde047"),
+            )
+        )
+        styles.add(
+            ParagraphStyle(
+                "TableHeaderBlue",
+                fontName="Helvetica-Bold",
+                fontSize=8.5,
+                leading=11,
+                textColor=colors.HexColor("#93c5fd"),
             )
         )
         styles.add(
@@ -294,11 +319,15 @@ class TacticalPDFReportGenerator:
         cent_y = f"({fy.get('avg_centroid', [0,0])[0]:.1f}, {fy.get('avg_centroid', [0,0])[1]:.1f})"
         cent_b = f"({fb.get('avg_centroid', [0,0])[0]:.1f}, {fb.get('avg_centroid', [0,0])[1]:.1f})"
 
+        ty = self.transitions.get("yellow", {})
+        tb = self.transitions.get("blue", {})
+        pc_y, pc_b = self.pitch_control_avg
+
         kpi_table_data = [
             [
-                Paragraph("<b>MÉTRICA / INDICADOR TÁTICO</b>", styles["TableTextBold"]),
-                Paragraph(f"<b>{self.yellow_name} (Amarelo)</b>", styles["TableTextYellow"]),
-                Paragraph(f"<b>{self.blue_name} (Azul)</b>", styles["TableTextBlue"]),
+                Paragraph("<b>MÉTRICA / INDICADOR TÁTICO</b>", styles["TableHeader"]),
+                Paragraph(f"<b>{self.yellow_name} (Amarelo)</b>", styles["TableHeaderYellow"]),
+                Paragraph(f"<b>{self.blue_name} (Azul)</b>", styles["TableHeaderBlue"]),
             ],
             # Posse
             [
@@ -374,8 +403,8 @@ class TacticalPDFReportGenerator:
                 [
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
                     ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("BOTTOMPADDING", (0, 0), (-1, 0), 4),
-                    ("TOPPADDING", (0, 0), (-1, 0), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+                    ("TOPPADDING", (0, 0), (-1, 0), 5),
                     ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
                     ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
@@ -388,27 +417,66 @@ class TacticalPDFReportGenerator:
         story.append(Spacer(1, 10))
 
         # ==========================================
-        # 4. Embedded 2D Tactical Diagram (Pitch Overview)
+        # 4. Pitch Control, Transitions & Pressing Section
         # ==========================================
-        story.append(Paragraph("2. Mapa Tático: Posicionamento Médio, Redes de Passe e Convex Hull", styles["SectionTitle"]))
+        story.append(Paragraph("2. Domínio Espacial (Pitch Control), Transições & Pressão", styles["SectionTitle"]))
 
-        # Build tactical diagram image in-memory
-        y_pos = {r_id: (p.avg_x, p.avg_y) for r_id, p in self.yk.profiles.items()}
-        b_pos = {r_id: (p.avg_x, p.avg_y) for r_id, p in self.bk.profiles.items()}
+        trans_table_data = [
+            [
+                Paragraph("<b>INDICADOR DE DOMÍNIO & TRANSIÇÃO</b>", styles["TableHeader"]),
+                Paragraph(f"<b>{self.yellow_name} (Amarelo)</b>", styles["TableHeaderYellow"]),
+                Paragraph(f"<b>{self.blue_name} (Azul)</b>", styles["TableHeaderBlue"]),
+            ],
+            [
+                Paragraph("Domínio Espacial Médio (Pitch Control)", styles["TableTextBold"]),
+                Paragraph(f"{pc_y:.1f}%", styles["TableText"]),
+                Paragraph(f"{pc_b:.1f}%", styles["TableText"]),
+            ],
+            [
+                Paragraph("Transições Rápidas (Contra-ataques ≥2.0m)", styles["TableTextBold"]),
+                Paragraph(f"{ty.get('fast_transitions', 0)} ({ty.get('transitions_started', 0)} retomadas)", styles["TableText"]),
+                Paragraph(f"{tb.get('fast_transitions', 0)} ({tb.get('transitions_started', 0)} retomadas)", styles["TableText"]),
+            ],
+            [
+                Paragraph("Pressão Pós-Perda (Recup. Alta ≤5.0s)", styles["TableTextBold"]),
+                Paragraph(str(ty.get("high_press_recoveries", 0)), styles["TableText"]),
+                Paragraph(str(tb.get("high_press_recoveries", 0)), styles["TableText"]),
+            ],
+            [
+                Paragraph("Tempo Médio de Recuperação de Posse", styles["TableText"]),
+                Paragraph(f"{ty.get('avg_recovery_time_sec', 0.0):.2f} s", styles["TableText"]),
+                Paragraph(f"{tb.get('avg_recovery_time_sec', 0.0):.2f} s", styles["TableText"]),
+            ],
+            [
+                Paragraph("Intensidade de Pressão (Marcação ≤0.75m)", styles["TableText"]),
+                Paragraph(f"{ty.get('pressing_intensity_pct', 0.0):.1f}% (Dist. média: {ty.get('avg_pressing_dist_m', 0.0):.2f} m)", styles["TableText"]),
+                Paragraph(f"{tb.get('pressing_intensity_pct', 0.0):.1f}% (Dist. média: {tb.get('avg_pressing_dist_m', 0.0):.2f} m)", styles["TableText"]),
+            ],
+            [
+                Paragraph("PPDA (Passes Permitidos por Ação Defensiva)", styles["TableText"]),
+                Paragraph(f"{ty.get('ppda', 0.0):.1f}", styles["TableText"]),
+                Paragraph(f"{tb.get('ppda', 0.0):.1f}", styles["TableText"]),
+            ],
+        ]
 
-        fig = self.pitch_viz.generate_tactical_summary_figure(
-            yellow_positions=y_pos,
-            blue_positions=b_pos,
-            yellow_pass_matrix=self.yp.pass_matrix,
-            blue_pass_matrix=self.bp.pass_matrix,
-            title=f"Posicionamento Médio e Redes de Passe — {self.yellow_name} (Amarelo) vs {self.blue_name} (Azul)",
+        trans_table = Table(trans_table_data, colWidths=[240, 141, 142])
+        trans_table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+                    ("TOPPADDING", (0, 0), (-1, 0), 5),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cbd5e1")),
+                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("TOPPADDING", (0, 1), (-1, -1), 3),
+                    ("BOTTOMPADDING", (0, 1), (-1, -1), 3),
+                ]
+            )
         )
-        img_buf = io.BytesIO()
-        fig.savefig(img_buf, format="png", dpi=140, bbox_inches="tight")
-        import matplotlib.pyplot as plt
-        plt.close(fig)
-        img_buf.seek(0)
-        story.append(Image(img_buf, width=520, height=270))
+        story.append(trans_table)
+        story.append(Spacer(1, 10))
 
         # ==========================================
         # PAGE 2: Individual Robot Profiles & Events
@@ -418,14 +486,14 @@ class TacticalPDFReportGenerator:
         story.append(Paragraph("3. Desempenho Individual dos Robôs (Time Amarelo)", styles["SectionTitle"]))
         y_bot_rows = [
             [
-                Paragraph("<b>ID</b>", styles["TableTextBold"]),
-                Paragraph("<b>Passes</b>", styles["TableTextBold"]),
-                Paragraph("<b>Posse (s)</b>", styles["TableTextBold"]),
-                Paragraph("<b>Desarmes</b>", styles["TableTextBold"]),
-                Paragraph("<b>Defesas</b>", styles["TableTextBold"]),
-                Paragraph("<b>Distância (m)</b>", styles["TableTextBold"]),
-                Paragraph("<b>Velocidade Máx</b>", styles["TableTextBold"]),
-                Paragraph("<b>Sprints</b>", styles["TableTextBold"]),
+                Paragraph("<b>ID</b>", styles["TableHeader"]),
+                Paragraph("<b>Passes</b>", styles["TableHeader"]),
+                Paragraph("<b>Posse (s)</b>", styles["TableHeader"]),
+                Paragraph("<b>Desarmes</b>", styles["TableHeader"]),
+                Paragraph("<b>Defesas</b>", styles["TableHeader"]),
+                Paragraph("<b>Distância (m)</b>", styles["TableHeader"]),
+                Paragraph("<b>Velocidade Máx</b>", styles["TableHeader"]),
+                Paragraph("<b>Sprints</b>", styles["TableHeader"]),
             ]
         ]
         for r_id in sorted(self.yk.profiles.keys()):
@@ -470,14 +538,14 @@ class TacticalPDFReportGenerator:
         story.append(Paragraph("4. Desempenho Individual dos Robôs (Time Azul)", styles["SectionTitle"]))
         b_bot_rows = [
             [
-                Paragraph("<b>ID</b>", styles["TableTextBold"]),
-                Paragraph("<b>Passes</b>", styles["TableTextBold"]),
-                Paragraph("<b>Posse (s)</b>", styles["TableTextBold"]),
-                Paragraph("<b>Desarmes</b>", styles["TableTextBold"]),
-                Paragraph("<b>Defesas</b>", styles["TableTextBold"]),
-                Paragraph("<b>Distância (m)</b>", styles["TableTextBold"]),
-                Paragraph("<b>Velocidade Máx</b>", styles["TableTextBold"]),
-                Paragraph("<b>Sprints</b>", styles["TableTextBold"]),
+                Paragraph("<b>ID</b>", styles["TableHeader"]),
+                Paragraph("<b>Passes</b>", styles["TableHeader"]),
+                Paragraph("<b>Posse (s)</b>", styles["TableHeader"]),
+                Paragraph("<b>Desarmes</b>", styles["TableHeader"]),
+                Paragraph("<b>Defesas</b>", styles["TableHeader"]),
+                Paragraph("<b>Distância (m)</b>", styles["TableHeader"]),
+                Paragraph("<b>Velocidade Máx</b>", styles["TableHeader"]),
+                Paragraph("<b>Sprints</b>", styles["TableHeader"]),
             ]
         ]
         for r_id in sorted(self.bk.profiles.keys()):
@@ -525,19 +593,19 @@ class TacticalPDFReportGenerator:
         story.append(Paragraph("5. Principais Eventos Táticos Registrados na Partida", styles["SectionTitle"]))
         event_rows = [
             [
-                Paragraph("<b>Tempo</b>", styles["TableTextBold"]),
-                Paragraph("<b>Tipo</b>", styles["TableTextBold"]),
-                Paragraph("<b>Equipe</b>", styles["TableTextBold"]),
-                Paragraph("<b>Descrição do Lance</b>", styles["TableTextBold"]),
+                Paragraph("<b>Tempo</b>", styles["TableHeader"]),
+                Paragraph("<b>Tipo</b>", styles["TableHeader"]),
+                Paragraph("<b>Equipe</b>", styles["TableHeader"]),
+                Paragraph("<b>Descrição do Lance</b>", styles["TableHeader"]),
             ]
         ]
 
-        # Prioritize key events (shots, saves, tackles, goals) and sample passes
-        key_events = [e for e in self.events if e.get("type") in ("shot", "save", "tackle")]
+        # Prioritize key events (shots, saves, tackles, transitions) and sample passes
+        key_events = [e for e in self.events if e.get("type") in ("shot", "save", "tackle", "transition")]
         if not key_events:
-            key_events = self.events[:15]
+            key_events = self.events[:12]
         else:
-            key_events = key_events[:14]
+            key_events = key_events[:12]
 
         for e in key_events:
             m = int(e["t"] // 60)

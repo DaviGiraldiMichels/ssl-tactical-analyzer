@@ -154,6 +154,19 @@ class MatchCache:
                     }
                 )
 
+        # 4. Tactical Transitions & High-Press Recoveries
+        for tr in analyzer.transition_analyzer.events:
+            label = "Transição Rápida" if tr.event_type == "fast_transition" else "Pressão Pós-Perda"
+            events_feed.append(
+                {
+                    "type": "transition",
+                    "subtype": tr.event_type,
+                    "t": round(tr.timestamp, 2),
+                    "team": tr.team,
+                    "desc": f"{label} ({tr.distance_progressed_m:.1f}m em {tr.duration_sec:.1f}s)",
+                }
+            )
+
         events_feed.sort(key=lambda e: e["t"])
 
         # Player Robot Profiles
@@ -226,6 +239,8 @@ class MatchCache:
             ],
         }
 
+        avg_pc_y, avg_pc_b = analyzer.get_pitch_control_averages()
+
         result = {
             "metadata": {
                 "yellow_name": analyzer.yellow_team_name,
@@ -262,12 +277,15 @@ class MatchCache:
                 "dist_b": round(analyzer.kinematics_analyzer.blue_stats.total_team_distance_m, 1),
                 "max_spd_y": round(analyzer.kinematics_analyzer.yellow_stats.max_team_speed_ms, 2),
                 "max_spd_b": round(analyzer.kinematics_analyzer.blue_stats.max_team_speed_ms, 2),
+                "pitch_ctrl_y": round(avg_pc_y, 1),
+                "pitch_ctrl_b": round(avg_pc_b, 1),
             },
             "events": events_feed,
             "profiles": {"yellow": y_profiles, "blue": b_profiles},
             "pass_network": {"yellow": y_pass_network, "blue": b_pass_network},
             "heatmaps": analyzer.heatmap_analyzer.export_all_heatmaps(),
             "formations": analyzer.formations_analyzer.export_summary(),
+            "transitions": analyzer.get_transitions_summary(),
             "frames": web_frames,
         }
 
@@ -285,6 +303,12 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         static_dir = str(Path(__file__).resolve().parent / "static")
         super().__init__(*args, directory=static_dir, **kwargs)
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        super().end_headers()
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
