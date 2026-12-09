@@ -68,6 +68,14 @@ class PassAnalyzer:
         self._pass_start_pos: Tuple[float, float] = (0.0, 0.0)
 
         self._last_possessor: Optional[Tuple[str, int]] = None
+        self._suppress_until_time: float = -1.0
+
+    def cancel_active_pass(self, current_time: float = 0.0, cooldown_sec: float = 0.4):
+        """Cancels an active kick-in-flight (e.g. when classified as a shot on goal)."""
+        self._active_pass_team = None
+        self._active_passer_id = None
+        self._last_possessor = None
+        self._suppress_until_time = max(self._suppress_until_time, current_time + cooldown_sec)
 
     def _find_nearest_robot(
         self, bx: float, by: float, robots: Dict[int, any]
@@ -108,10 +116,14 @@ class PassAnalyzer:
             if current_possessor is not None:
                 team, r_id = current_possessor
                 # Same robot holding it right after kick? Wait until ball leaves
-                if team == self._active_pass_team and r_id == self._active_passer_id and dt < 0.2:
-                    pass  # Still at passer
+                if team == self._active_pass_team and r_id == self._active_passer_id:
+                    if dt < 0.2:
+                        pass  # Still at passer
+                    else:
+                        # Regained ball without teammate intervention (dribble / loose touch)
+                        self._active_pass_team = None
                 elif team == self._active_pass_team:
-                    # Completed pass!
+                    # Completed pass to a teammate!
                     self._record_pass(
                         PassEvent(
                             timestamp_start=self._pass_start_time,
@@ -172,7 +184,7 @@ class PassAnalyzer:
 
         # State 2: Check for kick initiation
         else:
-            if self._last_possessor is not None and b_speed >= self.kick_min_speed:
+            if t >= self._suppress_until_time and self._last_possessor is not None and b_speed >= self.kick_min_speed:
                 # Kick detected from previous possessor
                 team, r_id = self._last_possessor
                 self._active_pass_team = team

@@ -1,19 +1,17 @@
-# Sistema de Análise de Dados e Avaliação Tática para a Competição SSL (RoboCup)
+# Sistema de Análise de Dados e Avaliação Tática para a Competição SSL
 
-Projeto de Iniciação Científica (PROBIC/UDESC) vinculado ao projeto de pesquisa **NPP3262-2022 - Coordenação e colaboração em Sistemas Multirrobôs**.
-
-- **Instituição:** Universidade do Estado de Santa Catarina (UDESC) - Centro de Educação do Planalto Norte (CEPLAN)
-- **Departamento:** Departamento de Sistemas de Informação
-- **Orientadora:** Profa. Dra. Vivian Cremer Kalempa
-- **Bolsista:** Davi Giraldi Michels (Edital PROPPG Nº 01/2026 - PIC&DTI)
+**Projeto Institucional:** NPP3262-2022 — *Coordenação e colaboração em Sistemas Multirrobôs*  
+**Instituição:** UDESC CEPLAN (Departamento de Sistemas de Informação)  
+**Bolsista:** Davi Giraldi Michels (PROBIC/UDESC)  
+**Orientadora:** Profa. Dra. Vivian Cremer Kalempa  
 
 ---
 
 ## ⚽ Visão Geral
 
-Este sistema computacional foi desenvolvido para a **Small Size League (SSL)** da RoboCup. Ele ingere fluxos de dados brutos e serializados gerados por simuladores (*grSim*, *ssl-simulation*) e pelo sistema de visão oficial (*SSL-Vision*), realiza a limpeza e normalização espaço-temporal dos dados e extrai métricas táticas quantitativas em tempo real ou no pós-jogo.
+Este sistema computacional foi desenvolvido para a **Small Size League (SSL)** da RoboCup. Ele ingere fluxos de dados binários serializados gerados por simuladores (*grSim*, *ssl-simulation*) e pelo sistema oficial de visão e arbitragem (*SSL-Vision* e *SSL-Game-Controller / RefBox*), realiza fusão e normalização espaço-temporal em 60 Hz e extrai métricas táticas quantitativas pós-jogo ou a partir de gravações ao vivo.
 
-O objetivo principal é fornecer à equipe de robótica da UDESC diagnósticos científicos objetivos para mensurar, auditar e aprimorar a tomada de decisão da inteligência artificial (baseada em regras ou em **Aprendizado por Reforço - RL**).
+O objetivo é oferecer à equipe de robótica da UDESC diagnósticos científicos reprodutíveis para auditar e evoluir estratégias baseadas em regras (*STP*) ou **Aprendizado por Reforço (RL)** — com **Dashboard Web interativo**, **Player 2D**, **Relatórios Executivos em PDF**, **Comparador Multi-Partidas (A/B)**, **Exportação de Datasets (CSV/JSON)** e **Suíte de Validação Experimental**.
 
 ---
 
@@ -21,137 +19,117 @@ O objetivo principal é fornecer à equipe de robótica da UDESC diagnósticos c
 
 ```mermaid
 flowchart LR
-    Log[".log / .log.gz<br/>(RoboCup SSL)"] --> Reader["SSLLogReader<br/>(Binary Unpacker)"]
-    Reader --> Decoder["SSLProtoDecoder<br/>(Protobuf Deserializer)"]
-    Decoder --> Cleaner["SSLDataCleaner<br/>(Normalização & Fusão)"]
-    Cleaner --> Engine["Motor de Métricas Táticas"]
-    
-    subgraph Engine ["Motor de Métricas Táticas"]
-        M1["Posse de Bola & Zonas"]
-        M2["Redes de Passe & Interceptações"]
-        M3["Pitch Control & Dominância"]
-        M4["Expected Goals (xG)"]
-    end
-    
-    Engine --> Output["Visualizadores & Relatórios"]
-    Output --> Term["Sumário no Terminal"]
-    Output --> HTML["Dashboard HTML Interativo"]
-    Output --> PNG["Pitch 2D com Heatmap"]
+    Log[".log / .log.gz<br/>(SSL-Vision + RefBox)"] --> Reader["SSLLogReader<br/>(Binary Stream Unpacker)"]
+    Live["Multicast UDP<br/>(recorder.py)"] --> Log
+    Reader --> Decoder["SSLProtoDecoder<br/>(Protobuf 2010/2014 + RefBox)"]
+    Decoder --> Cleaner["SSLDataCleaner<br/>(Fusão 60 Hz + Normalização)"]
+    Cleaner --> Engine["Motor de Métricas Táticas (9 Módulos)"]
+    Engine --> Web["Dashboard Web & Player 2D<br/>(http://localhost:8080)"]
+    Engine --> PDF["Relatório Executivo PDF<br/>(ReportLab)"]
+    Engine --> DS["Dataset Estruturado<br/>(CSV / JSON / ZIP)"]
+    Engine --> Comp["Comparador A/B<br/>(Multi-Partidas)"]
+    Engine --> Val["Validação & Benchmarks<br/>(Throughput + Ground Truth)"]
 ```
 
-### Módulos Principais:
-1. `proto/`: Especificações oficiais Protocol Buffers da SSL (`messages_robocup_ssl_detection.proto`, `messages_robocup_ssl_geometry.proto`, `messages_robocup_ssl_wrapper.proto`, `ssl_referee.proto`).
-2. `src/parser/`:
-   - `binary_reader.py`: Leitor e gravador de alta performance para arquivos binários `.log` e compactados `.log.gz`.
-   - `proto_decoder.py`: Deserializador dos pacotes de visão (`SSL_WrapperPacket`) e árbitro eletrônico (`SSL_Referee`).
-   - `cleaner.py`: Fusão de câmeras, interpolação temporal de quadros a 60 Hz e conversão de coordenadas para metros.
-3. `src/metrics/`:
-   - `possession.py`: Cálculo de posse individual e coletiva, disputas de bola, turnovers e ocupação por terço do campo (defesa, meio, ataque).
-   - `passing.py`: Detecção automática de chutes e passes, cálculo de distância, acurácia e matriz de adjacência (rede de passes).
-   - `pitch_control.py`: Superfície contínua de dominância espacial (modelo físico de Spearman / Fernandez-Bornn vetorizado com NumPy) e métricas de compactação defensiva.
-   - `xg.py`: Modelo de Expected Goals adaptado para robôs SSL com base no ângulo visível do gol, distância e obstrução de defensores.
-4. `src/visualizer/`:
-   - `pitch_2d.py`: Renderizador do campo de futebol 2D oficial (Divisão A e B) com robôs, orientações e trajetórias da bola.
-   - `report.py`: Gerador de relatórios executivos em texto plano e relatórios web completos em HTML.
+### Estrutura de Diretórios e Módulos
+
+- `proto/` & `src/proto/`: Especificações Protocol Buffers oficiais da SSL (`detection`, `geometry`, `wrapper`, `referee`) compiladas para Python (`*_pb2.py`).
+- `src/parser/`:
+  - `binary_reader.py`: Leitor/gravador em streaming para logs binários `.log` e `.log.gz` (`SSL_LOG_FILE`).
+  - `proto_decoder.py`: Deserialização de detecções (`VisionFrame`), geometria de campo (`FieldGeometry` Div A/B) e arbitragem (`RefereeState`).
+  - `cleaner.py`: Fusão multicâmera, reamostragem uniforme a **60 Hz** (`MatchSnapshot`), conversão `mm -> m` e cálculo numérico de velocidades ($v_x, v_y, \omega$).
+- `src/metrics/`:
+  - `possession.py`: Posse individual/coletiva por raio de driblador e ângulo frontal, bolas contestadas, livres e *turnovers* por terço de campo.
+  - `passing.py`: Detecção de passes completos, interceptados e incompletos, acurácia e matriz direcionada de passes entre robôs.
+  - `pitch_control.py`: Superfície contínua de dominância espacial (modelo sigmoide de Spearman / Fernandez-Bornn) vetorizada com NumPy.
+  - `xg.py`: *Expected Goals* (xG) geométrico e cinemático considerando ângulo de abertura das traves, distância, velocidade e bloqueio por defensores/goleiro.
+  - `defense.py`: Roubos de bola diretos (*tackles*), recuperações de bola solta e defesas do goleiro na área com cálculo de gols evitados ($xG$ defendido).
+  - `kinematics.py`: Distância percorrida (m), velocidade média/máxima, contagem de *sprints* ($> 2\text{ m/s}$) e posição média $(\bar{x}, \bar{y})$ por robô.
+  - `heatmap.py`: Densidade espacial 2D via KDE (filtro gaussiano separável) com **filtragem estrita de jogo ativo do árbitro** (`IN_PLAY_COMMANDS`).
+  - `formations.py`: Geometria coletiva via **Envoltória Convexa 2D (*Convex Hull*)** (Cadeia Monótona de Andrew + fórmula de *Shoelace*), área do bloco ($\text{m}^2$), centroide, largura, profundidade, índice de espalhamento e triângulos de apoio.
+  - `transitions.py`: Transições rápidas / contra-ataques ($\ge 2.0\text{ m}$ em $\le 4.5\text{ s}$), pressão pós-perda (recuperação no campo adversário em $\le 5.0\text{ s}$), tempo médio de recuperação, intensidade de pressão ($\le 0.75\text{ m}$) e índice **PPDA**.
+- `src/visualizer/`:
+  - `pitch_2d.py`: Renderizador estático 2D oficial (Divisão A 12×9 m e Divisão B 9×6 m) em Matplotlib.
+  - `report.py`: Sumário tabular em terminal e relatório HTML estático.
+  - `report_pdf.py`: Gerador executivo de **PDF institucional** com cabeçalho UDESC/PROBIC, KPIs, seção dedicada de *Pitch Control*, Transições & Pressão, tabelas individuais e linha do tempo.
+- `src/web/`:
+  - `server.py` & `static/index.html`: Servidor HTTP/API e **Dashboard Web Interativo** com Player 2D em HTML5 Canvas.
+- `src/dataset_exporter.py`: Exporta `frames.csv`, `robots.csv`, `events.csv` e `summary.json` (em diretório ou `.zip`).
+- `src/comparator.py`: Comparador quantitativo A/B entre duas partidas com cálculo de $\Delta$ e tendências.
+- `src/validation.py` & `scripts/run_benchmarks.py`: Suíte de benchmarks de *throughput* e validação *Ground Truth* (Precisão, Revocação, F1-Score).
+- `src/recorder.py`: Gravador UDP Multicast ao vivo (SSL-Vision + RefBox).
+- `src/cli.py`: Interface de linha de comando completa (`--log`, `--pdf`, `--export-dataset`, `--compare`, `--compare-team`).
+
+Documentação complementar:
+- 📐 **[Arquitetura Técnica Detalhada](docs/architecture.md)**
+- 📖 **[Guia Prático de Uso para a Equipe](docs/user_guide.md)**
 
 ---
 
-## 🚀 Instalação e Uso
+## 🚀 Instalação e Uso Rápido
 
-### 1. Clonar o Repositório e Configurar Ambiente
+### 1. Configurar o Ambiente
 ```bash
 git clone <url-do-repositorio>
 cd "Sistema de Análise de Dados e Avaliação Tática para a Competição SSL"
-
-# Instalar dependências
 pip install -r requirements.txt
 ```
 
-### 2. Gerar Dados de Partida Simulada (Fixture)
-Para testar o pipeline sem precisar de uma partida física gravada, utilize o gerador de partidas sintéticas:
-```bash
-python3 scripts/generate_synthetic_log.py
-```
-Isso criará uma partida simulada em `data/sample_matches/synthetic_match.log.gz`.
-
-### 3. Gravar Partida ao Vivo via Rede (Multicast UDP)
-Quando estiver jogando uma partida no laboratório (no `grSim` ou com os robôs reais e *SSL-Vision*):
-```bash
-# Gravar a partida em tempo real (salva automaticamente com data e hora):
-python3 -m src.recorder
-
-# Ou especificando o nome do arquivo:
-python3 -m src.recorder --output data/raw/minha_partida.log.gz
-```
-O gravador mostrará o status em tempo real (tempo decorrido, taxa de quadros/fps da visão e mensagens do juiz). Ao terminar a partida, basta pressionar **Ctrl + C** e o arquivo estará pronto para ser analisado.
-
-### 4. Dashboard Web Interativo e Player 2D da Partida
-Para abrir o painel visual interativo com reprodução 2D do campo em tempo real:
+### 2. Iniciar o Dashboard Web Interativo
 ```bash
 python3 -m src.web.server
 ```
-Em seguida, abra o navegador em: **`http://localhost:8080`**
+Acesse **`http://localhost:8080`** no navegador para utilizar:
+- **Player 2D em HTML5 Canvas** com ajuste automático para Divisão A (`12×9 m`) e Divisão B (`9×6 m`), controle de velocidade (`0.5x` a `4x`), rastro da bola e vetores de velocidade;
+- **Camadas Táticas sobre o Campo**:
+  - `🕸️ Rede de Passes` (nós em posição média e setas ponderadas);
+  - `📐 Bloco & Formação` (*Convex Hull* ao vivo + centroide + área/largura/profundidade);
+  - `🗺️ Pitch Control` (domínio espacial Amarelo vs Azul quadro a quadro + placar percentual ao vivo);
+  - `🔥 Mapa de Calor` (bola, equipes ou robô individual com controles de opacidade e realce);
+- **Linha do Tempo Vertical de Eventos** com filtros (`Todos`, `⚽ Chutes`, `🧤 Defesas`, `🎯 Passes`, `🛡️ Desarmes`, `⚡ Transições`) e salto direto ao lance;
+- **Radar Tático Comparativo** (6 eixos normalizados) e tabela de desempenho individual por robô;
+- **Exportações & Comparação**: botões **`📄 Exportar PDF`**, **`📦 Dataset (ZIP)`** e **`⚖️ Comparar Partidas`**.
 
-Recursos do Dashboard Web:
-* **Seletor de Partidas:** Carrega qualquer arquivo `.log.gz` salvo em `data/raw/` automaticamente.
-* **Player 2D do Campo:** Play/Pause, controle de velocidade (0.5x, 1x, 2x, 4x), barra de timeline (*slider*) e rastro dos robôs e da bola.
-* **Timeline de Eventos Interativa:** Pílulas com chutes (xG), defesas do goleiro, passes e desarmes; clicando em qualquer evento o replay salta direto para aquele lance!
-* **Ficha dos Atletas-Robôs:** Tabela com métricas físicas e técnicas por robô individual.
-
-### 5. Executar a Análise Tática via CLI
+### 3. Análise, Exportação e Comparação via CLI
 ```bash
-python3 -m src.cli --log data/sample_matches/synthetic_match.log.gz --output-dir output/
+# Análise completa + geração automática de HTML e PDF
+python3 -m src.cli --log data/raw/partida_teste_3.log.gz --pdf output/relatorio_partida_teste_3.pdf
+
+# Exportar dataset estruturado (CSV/JSON) para análise externa ou RL
+python3 -m src.cli --log data/raw/partida_teste_3.log.gz --export-dataset data/processed/partida_teste_3
+
+# Comparação tática A/B entre duas partidas (foco no Time Azul)
+python3 -m src.cli --log data/raw/partida_teste_3.log.gz --compare data/raw/partida_teste_estrategia.log.gz --compare-team blue
 ```
 
-O comando irá:
-1. Processar todos os frames binários do jogo;
-2. Exibir o sumário tático completo no terminal;
-3. Gerar um relatório interativo em HTML em `output/relatorio_tatico.html`;
-4. Gerar a imagem 2D com mapa de calor de Pitch Control em `output/pitch_overview.png`.
-
-### 4. Executar os Testes Automatizados
+### 4. Gravar Partidas ao Vivo (`grSim` / `SSL-Vision`)
 ```bash
+python3 -m src.recorder --output data/raw/minha_partida.log.gz
+```
+Pressione `Ctrl + C` ao final da partida para fechar e compactar o log automaticamente.
+
+### 5. Executar Testes Unitários e Benchmarks Científicos
+```bash
+# Suíte completa de testes automatizados (28 testes)
 python3 -m unittest discover tests -v
+
+# Benchmarks de throughput e validação Ground Truth (gera output/benchmark_experimental.md e .csv)
+python3 -m scripts.run_benchmarks
 ```
 
 ---
 
-## 📊 Exemplo de Saída do Relatório Tático
+## 📊 Resultados Experimentais Verificados
 
-```text
-======================================================================
-          RELATÓRIO TÁTICO PÓS-JOGO - ROBOCUP SSL
-          UDESC Robotics (Amarelo) vs ER-Force (Azul)
-======================================================================
-Duração Total Analisada: 10.0 s
-----------------------------------------------------------------------
-MÉTRICA                             | UDESC Robotics  |    ER-Force    
-----------------------------------------------------------------------
-Posse de Bola (Tempo)               |           5.7s |           0.0s
-Posse de Bola (%)                   |          100.0% |            0.0%
-  - Terço Defensivo                 |           1.0s |           0.0s
-  - Terço Central                   |           3.5s |           0.0s
-  - Terço Ofensivo                  |           1.1s |           0.0s
-Perdas de Posse (Turnovers)         |               0 |               0
-----------------------------------------------------------------------
-Passes Totais                       |               3 |               0
-Passes Certos                       |               2 |               0
-Acurácia de Passe (%)               |           66.7% |            0.0%
-Passes Interceptados                |               0 |               0
-----------------------------------------------------------------------
-Finalizações (Chutes)               |               2 |               0
-Expected Goals (xG Total)           |            0.35 |            0.00
-======================================================================
-Domínio Espacial Médio (Pitch Ctrl) |           57.7% |           42.3%
-Compactação Média (Raio Spread)     |          0.99m |          0.41m
-======================================================================
-```
+Resultados obtidos com `python3 -m scripts.run_benchmarks` sobre logs reais e sintéticos do repositório:
 
----
+| Partida (`.log.gz`) | Divisão | Snapshots (60 Hz) | Tempo Total | Throughput | Speedup Tempo Real |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `partida_2026-11-18_14-13-06.log.gz` | A | 657 | 0,151 s | **4.356,8 fps** | 75,2x |
+| `partida_teste_2.log.gz` | A | 3.015 | 0,687 s | **4.388,6 fps** | 75,7x |
+| `partida_teste_3.log.gz` | A | 6.523 | 2,435 s | **2.678,9 fps** | 46,2x |
+| `partida_teste_estrategia.log.gz` | A | 15.471 | 5,824 s | **2.656,6 fps** | 45,8x |
+| `synthetic_match.log.gz` | B | 720 | 0,098 s | **7.358,9 fps** | 122,6x |
 
-## 📅 Próximos Passos no Cronograma da IC
-
-- [x] **Mês 1-3:** Estudo dos logs, compilação de schemas Protobuf e implementação do parser binário de alta performance (`.log` / `.log.gz`).
-- [x] **Mês 4-6:** Implementação do motor de métricas táticas (Posse de bola, Redes de passe, Pitch Control e Expected Goals).
-- [ ] **Mês 7-9:** Desenvolvimento de aplicação web interativa em **Streamlit** com reprodução contínua da partida e filtros por tempo/lance.
-- [ ] **Mês 10-12:** Testes com logs reais da RoboCup mundial e validação da estratégia com os jogos simulados no *grSim* pela equipe da UDESC. Redação do Relatório Final PROBIC e artigo científico.
+- **Validação *Ground Truth* ponta a ponta**: Precisão global = **87,50%**, Revocação = **77,78%**, **F1-Score = 82,35%** (100% em passes, finalizações e defesas de goleiro).
+- **Testes automatizados**: 28/28 testes unitários passando via `unittest`.

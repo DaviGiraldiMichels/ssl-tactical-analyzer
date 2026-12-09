@@ -60,8 +60,32 @@
     .match-select-container {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
     }
+
+    .comp-view {
+      display: none;
+      flex: 1;
+      height: calc(100vh - 60px);
+      overflow-y: auto;
+      padding: 20px 28px;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .comp-controls {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .delta-improved { color: #34d399; font-weight: bold; }
+    .delta-regressed { color: #f87171; font-weight: bold; }
+    .delta-neutral { color: #94a3b8; }
     select {
       background: var(--card-bg);
       color: var(--text);
@@ -83,7 +107,7 @@
       overflow: hidden;
     }
 
-    /* Left Side: Pitch Player & Timeline */
+    /* Left Side: Pitch Player & Vertical Feed */
     .player-section {
       flex: 1.45;
       display: flex;
@@ -91,6 +115,7 @@
       padding: 16px;
       border-right: 1px solid var(--border);
       overflow-y: auto;
+      gap: 12px;
     }
 
     .pitch-container {
@@ -102,18 +127,16 @@
       justify-content: center;
       align-items: center;
       position: relative;
-      margin-bottom: 12px;
-      min-height: 480px;
+      min-height: 460px;
       padding: 10px;
     }
 
-    canvas {
+    #pitchCanvas {
       display: block;
       border-radius: 8px;
       background: #14532d;
     }
 
-    /* RefBox overlay on top of field */
     .ref-badge {
       position: absolute;
       top: 18px;
@@ -142,6 +165,25 @@
       color: #cbd5e1;
       backdrop-filter: blur(4px);
       z-index: 10;
+    }
+
+    .pc-badge {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+      backdrop-filter: blur(4px);
+      z-index: 10;
+      display: none;
+      gap: 8px;
+      align-items: center;
     }
 
     /* Controls Bar */
@@ -183,12 +225,15 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
     .btn-group {
       display: flex;
       gap: 8px;
       align-items: center;
+      flex-wrap: wrap;
     }
 
     button {
@@ -217,42 +262,131 @@
       color: #0f172a;
     }
 
-    /* Events Feed Bar */
-    .events-scroll {
-      margin-top: 12px;
+    /* Vertical Events Feed */
+    .events-panel {
       background: var(--card-bg);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 10px;
+      padding: 12px;
       display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      white-space: nowrap;
-      min-height: 52px;
-      align-items: center;
+      flex-direction: column;
+      gap: 10px;
     }
 
-    .event-chip {
-      background: #334155;
-      padding: 5px 12px;
-      border-radius: 16px;
-      font-size: 12px;
-      cursor: pointer;
-      border: 1px solid transparent;
-      transition: all 0.2s;
-      display: inline-flex;
+    .events-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .events-header h3 {
+      margin: 0;
+      font-size: 14px;
+      color: var(--accent);
+      display: flex;
       align-items: center;
       gap: 6px;
     }
-    .event-chip:hover {
-      border-color: var(--accent);
-      background: #475569;
-      transform: translateY(-1px);
+
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
     }
-    .event-chip.shot { border-left: 3px solid #f97316; }
-    .event-chip.save { border-left: 3px solid #10b981; }
-    .event-chip.pass { border-left: 3px solid #38bdf8; }
-    .event-chip.tackle { border-left: 3px solid #a855f7; }
+    .pill {
+      background: #334155;
+      color: var(--text-muted);
+      border: 1px solid transparent;
+      padding: 3px 10px;
+      border-radius: 14px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .pill:hover { background: #475569; color: var(--text); }
+    .pill.active {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: bold;
+    }
+
+    .events-vertical-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    /* Custom thin scrollbar */
+    .events-vertical-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    .events-vertical-list::-webkit-scrollbar-track {
+      background: #0f172a;
+      border-radius: 3px;
+    }
+    .events-vertical-list::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 3px;
+    }
+    .events-vertical-list::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    .event-row {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+      border-left: 4px solid #64748b;
+    }
+    .event-row:hover {
+      background: #1e293b;
+      border-color: var(--accent);
+      transform: translateX(2px);
+    }
+    .event-row.shot { border-left-color: #f97316; }
+    .event-row.save { border-left-color: #10b981; }
+    .event-row.pass { border-left-color: #38bdf8; }
+    .event-row.tackle { border-left-color: #a855f7; }
+    .event-row.transition { border-left-color: #facc15; }
+
+    .event-row-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .event-time {
+      font-family: monospace;
+      font-weight: bold;
+      color: var(--accent);
+      font-size: 12px;
+      background: #1e293b;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .event-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .tag-shot { background: rgba(249, 115, 22, 0.2); color: #f97316; }
+    .tag-save { background: rgba(16, 185, 129, 0.2); color: #10b981; }
+    .tag-pass { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+    .tag-tackle { background: rgba(168, 85, 247, 0.2); color: #a855f7; }
+    .tag-transition { background: rgba(250, 204, 21, 0.2); color: #facc15; }
 
     /* Right Side: Tactical Analytics Dashboard */
     .analytics-section {
@@ -347,16 +481,20 @@
         <option value="">Carregando lista de partidas...</option>
       </select>
       <button onclick="refreshMatchList()">🔄 Atualizar</button>
+      <button onclick="exportPdfReport()" class="primary" style="background: #0284c7; gap: 6px;">📄 Exportar PDF</button>
+      <button onclick="exportDatasetZip()" style="background: #0f766e; color: white; gap: 6px;">📦 Dataset (ZIP)</button>
+      <button id="toggleCompBtn" onclick="toggleComparatorView()" style="background: #7c3aed; color: white; gap: 6px;">⚖️ Comparar Partidas</button>
     </div>
   </header>
 
   <!-- Main Layout -->
-  <div class="main-layout">
+  <div class="main-layout" id="mainLayout">
 
     <!-- Left: Pitch Player Canvas -->
     <div class="player-section">
       <div class="pitch-container" id="pitchContainer">
         <div class="ref-badge" id="refBadge">RefBox: STOP</div>
+        <div class="pc-badge" id="pcBadge">🗺️ Domínio: <span class="badge-y" id="pcFrameY">50%</span> vs <span class="badge-b" id="pcFrameB">50%</span></div>
         <div class="div-badge" id="divBadge">Divisão: B (9x6m)</div>
         <canvas id="pitchCanvas" width="800" height="560"></canvas>
       </div>
@@ -381,19 +519,77 @@
           </div>
 
           <div class="btn-group">
-            <label style="font-size: 12px; color: var(--text-muted); cursor: pointer;">
+            <!-- Pass Network Toggle -->
+            <label style="font-size: 12px; color: #38bdf8; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+              <input type="checkbox" id="passNetworkToggle" onchange="drawFrame(currentFrameIdx)"> 🕸️ Rede de Passes
+            </label>
+            <select id="passNetworkTeam" onchange="drawFrame(currentFrameIdx)" style="padding: 2px 6px; font-size: 11px;">
+              <option value="yellow">Time Amarelo</option>
+              <option value="blue">Time Azul</option>
+            </select>
+
+            <!-- Formations & Convex Hull Toggle -->
+            <label style="font-size: 12px; color: #c084fc; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; margin-left: 8px;">
+              <input type="checkbox" id="formationToggle" onchange="drawFrame(currentFrameIdx)"> 📐 Bloco & Formação
+            </label>
+
+            <!-- Pitch Control Overlay Toggle -->
+            <label style="font-size: 12px; color: #34d399; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px; margin-left: 8px;">
+              <input type="checkbox" id="pitchControlToggle" onchange="drawFrame(currentFrameIdx)"> 🗺️ Pitch Control
+            </label>
+
+            <label style="font-size: 12px; color: var(--text-muted); cursor: pointer; margin-left: 8px;">
               <input type="checkbox" id="trailToggle" checked> Rastro
             </label>
             <label style="font-size: 12px; color: var(--text-muted); cursor: pointer; margin-left: 8px;">
-              <input type="checkbox" id="velVectorToggle" checked> Vetores de Chute
+              <input type="checkbox" id="velVectorToggle" checked> Vetores
             </label>
+          </div>
+        </div>
+
+        <!-- Heatmap Overlay Row -->
+        <div class="buttons-row" style="margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <div class="btn-group" style="align-items: center; gap: 8px;">
+            <label style="font-size: 12px; color: #f97316; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 4px;">
+              <input type="checkbox" id="heatmapToggle" onchange="onHeatmapToggleChange()"> 🔥 Mapa de Calor
+            </label>
+            <select id="heatmapTarget" onchange="onHeatmapTargetChange()" style="padding: 2px 6px; font-size: 11px; max-width: 170px;">
+              <option value="ball">⚽ Bola</option>
+              <option value="yellow">🟡 Time Amarelo (Geral)</option>
+              <option value="blue">🔵 Time Azul (Geral)</option>
+              <optgroup label="Robôs Amarelos" id="optgroupYellowBots"></optgroup>
+              <optgroup label="Robôs Azuis" id="optgroupBlueBots"></optgroup>
+            </select>
+            <span style="font-size: 11px; color: var(--text-muted);">Opacidade:</span>
+            <input type="range" id="heatmapOpacity" min="0.1" max="1.0" step="0.05" value="0.75" style="width: 55px; height: 4px;" oninput="drawFrame(currentFrameIdx)" title="Opacidade da camada de calor">
+            <span style="font-size: 11px; color: var(--text-muted); margin-left: 2px;">Realce:</span>
+            <input type="range" id="heatmapSensitivity" min="0.5" max="2.2" step="0.1" value="1.0" style="width: 55px; height: 4px;" oninput="onHeatmapSensitivityChange()" title="Sensibilidade de realce das áreas de menor frequência">
+          </div>
+
+          <div class="btn-group" style="font-size: 11px; color: var(--text-muted); align-items: center; gap: 4px;">
+            <span>Frio</span>
+            <span style="display: inline-block; width: 45px; height: 7px; border-radius: 4px; background: linear-gradient(to right, #00f, #0ff, #0f0, #ff0, #f00);"></span>
+            <span>Quente</span>
           </div>
         </div>
       </div>
 
-      <!-- Events Jump Bar -->
-      <div class="events-scroll" id="eventsBar">
-        <span style="font-size: 12px; color: var(--text-muted);">Nenhum evento registrado ainda.</span>
+      <!-- Vertical Events Feed Panel -->
+      <div class="events-panel">
+        <div class="events-header">
+          <h3><span>📋</span> Linha do Tempo de Eventos (<span id="eventCountTotal">0</span>)</h3>
+          <div class="filter-pills">
+            <button class="pill active" onclick="setEventFilter('all', this)">Todos</button>
+            <button class="pill" onclick="setEventFilter('shot', this)">⚽ Chutes</button>
+            <button class="pill" onclick="setEventFilter('save', this)">🧤 Defesas</button>
+            <button class="pill" onclick="setEventFilter('pass', this)">🎯 Passes</button>
+            <button class="pill" onclick="setEventFilter('tackle', this)">🛡️ Desarmes</button>
+            <button class="pill" onclick="setEventFilter('transition', this)">⚡ Transições</button>
+          </div>
+        </div>
+        <div class="events-vertical-list" id="eventsVerticalList">
+          <div style="font-size: 12px; color: var(--text-muted); padding: 12px; text-align: center;">Nenhum evento registrado nesta partida.</div>
+        </div>
       </div>
     </div>
 
@@ -490,6 +686,70 @@
             <span><b class="badge-y" id="spdY">0.00 m/s</b> vs <b class="badge-b" id="spdB">0.00 m/s</b></span>
           </div>
         </div>
+
+        <!-- Geometria & Compactação do Bloco (Convex Hull) -->
+        <div class="kpi-card" style="grid-column: span 2;">
+          <h3>Geometria & Compactação do Bloco (Convex Hull)</h3>
+          <div class="kpi-stat-row">
+            <span>Área Média do Bloco:</span>
+            <span><b class="badge-y" id="areaY">0.0 m²</b> vs <b class="badge-b" id="areaB">0.0 m²</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Largura Média (Width):</span>
+            <span><b class="badge-y" id="widthY">0.0 m</b> vs <b class="badge-b" id="widthB">0.0 m</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Profundidade Média (Depth):</span>
+            <span><b class="badge-y" id="lenY">0.0 m</b> vs <b class="badge-b" id="lenB">0.0 m</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Índice de Espalhamento (Stretch):</span>
+            <span><b class="badge-y" id="stretchY">0.0 m</b> vs <b class="badge-b" id="stretchB">0.0 m</b></span>
+          </div>
+          <div class="kpi-stat-row" style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+            <span>Centroide Médio: <span id="centroidY">(0.0, 0.0)</span></span>
+            <span>Centroide Médio: <span id="centroidB">(0.0, 0.0)</span></span>
+          </div>
+        </div>
+
+        <!-- Transições, Pressão & Pitch Control -->
+        <div class="kpi-card" style="grid-column: span 2;">
+          <h3>Transições, Pressão & Domínio Espacial</h3>
+          <div class="kpi-stat-row">
+            <span>Domínio Espacial Médio (Pitch Control):</span>
+            <span><b class="badge-y" id="pcAvgY">50.0%</b> vs <b class="badge-b" id="pcAvgB">50.0%</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Transições Rápidas (Contra-ataques):</span>
+            <span><b class="badge-y" id="fastTransY">0</b> vs <b class="badge-b" id="fastTransB">0</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Pressão Pós-Perda (Recup. Alta ≤5s):</span>
+            <span><b class="badge-y" id="highPressY">0</b> vs <b class="badge-b" id="highPressB">0</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Tempo Médio de Recuperação:</span>
+            <span><b class="badge-y" id="recTimeY">0.00 s</b> vs <b class="badge-b" id="recTimeB">0.00 s</b></span>
+          </div>
+          <div class="kpi-stat-row">
+            <span>Intensidade de Pressão (Marcação ≤0.75m):</span>
+            <span><b class="badge-y" id="pressPctY">0.0%</b> vs <b class="badge-b" id="pressPctB">0.0%</b></span>
+          </div>
+          <div class="kpi-stat-row" style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+            <span>Dist. Média Marcação / PPDA: <span id="pressDistY">0.0m</span> (PPDA <span id="ppdaY">0.0</span>)</span>
+            <span>Dist. Média Marcação / PPDA: <span id="pressDistB">0.0m</span> (PPDA <span id="ppdaB">0.0</span>)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Radar Comparativo Tático -->
+      <div class="kpi-card" style="display: flex; flex-direction: column; align-items: center;">
+        <h3 style="width: 100%;">Radar Tático Comparativo</h3>
+        <canvas id="radarCanvas" width="440" height="290" style="background: transparent; max-width: 100%;"></canvas>
+        <div style="display: flex; gap: 18px; font-size: 12px; margin-top: 4px;">
+          <span class="badge-y">● Time Amarelo</span>
+          <span class="badge-b">● Time Azul</span>
+        </div>
       </div>
 
       <!-- Robot Performance Table -->
@@ -523,6 +783,54 @@
     </div>
   </div>
 
+  <!-- Multi-Match Comparator View -->
+  <div class="comp-view" id="comparatorLayout">
+    <div class="comp-controls">
+      <h2 style="margin: 0; font-size: 16px; color: var(--accent); margin-right: 8px;">⚖️ Comparador Multi-Partidas</h2>
+      <label style="font-size: 13px; color: var(--text-muted);">
+        Partida A (Base):
+        <select id="compMatchA" style="margin-left: 4px; max-width: 260px;"></select>
+      </label>
+      <label style="font-size: 13px; color: var(--text-muted);">
+        Partida B (Alvo):
+        <select id="compMatchB" style="margin-left: 4px; max-width: 260px;"></select>
+      </label>
+      <label style="font-size: 13px; color: var(--text-muted);">
+        Equipe em Foco:
+        <select id="compTeamFocus" style="margin-left: 4px;">
+          <option value="yellow">🟡 Time Amarelo</option>
+          <option value="blue">🔵 Time Azul</option>
+        </select>
+      </label>
+      <button onclick="runMatchComparison()" class="primary" style="background: #7c3aed;">🔍 Comparar Estratégias</button>
+    </div>
+
+    <div class="kpi-card" style="display: flex; flex-direction: column; align-items: center;">
+      <h3 style="width: 100%; display: flex; justify-content: space-between;">
+        <span>Comparativo Visual de Desempenho (Partida A vs Partida B)</span>
+        <span id="compHeaderSubtitle" style="color: var(--accent); font-weight: 600;">Selecione duas partidas para comparar</span>
+      </h3>
+      <canvas id="compBarCanvas" width="900" height="230" style="background: transparent; max-width: 100%;"></canvas>
+    </div>
+
+    <div class="table-card">
+      <h3>Tabela Quantitativa de Variação (Δ = B - A)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Indicador Tático</th>
+            <th id="compColA">Partida A</th>
+            <th id="compColB">Partida B</th>
+            <th>Variação (Δ)</th>
+          </tr>
+        </thead>
+        <tbody id="compTableBody">
+          <tr><td colspan="4" style="color: var(--text-muted);">Clique em "Comparar Estratégias" para processar e comparar os logs.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <script>
     // App State
     let currentMatchData = null;
@@ -533,12 +841,13 @@
     let animReqId = null;
     let lastAnimTime = 0;
     let ballTrail = [];
+    let currentEventFilter = "all";
 
     const canvas = document.getElementById("pitchCanvas");
     const ctx = canvas.getContext("2d");
 
     // Dynamic Field Dimensions (updated on match load)
-    let fieldLength = 12.0; // Div A default (12x9) or Div B (9x6)
+    let fieldLength = 12.0;
     let fieldWidth = 9.0;
     let goalWidth = 1.8;
     let goalDepth = 0.25;
@@ -546,7 +855,6 @@
     let penaltyWidth = 3.6;
     let centerRadius = 1.0;
 
-    // Scale calculation with generous margins so goalies on the line are 100% visible
     let MARGIN_X = 55;
     let MARGIN_Y = 40;
     let scale = 1.0;
@@ -598,17 +906,198 @@
           opt.textContent = `${m.name} (${m.size_mb} MB - ${m.modified})`;
           sel.appendChild(opt);
 
-          // Restore selection if previously selected, or default to the largest real match
           if (prevSelected && m.path === prevSelected) {
             selectIndex = idx;
           }
         });
 
         sel.selectedIndex = selectIndex;
+        populateComparatorSelects(list);
         loadSelectedMatch();
       } catch (err) {
         console.error("Erro ao listar partidas:", err);
       }
+    }
+
+    function populateComparatorSelects(list) {
+      const selA = document.getElementById("compMatchA");
+      const selB = document.getElementById("compMatchB");
+      if (!selA || !selB) return;
+      selA.innerHTML = "";
+      selB.innerHTML = "";
+
+      list.forEach(m => {
+        const optA = document.createElement("option");
+        optA.value = m.path;
+        optA.textContent = `${m.name} (${m.size_mb} MB)`;
+        selA.appendChild(optA);
+
+        const optB = document.createElement("option");
+        optB.value = m.path;
+        optB.textContent = `${m.name} (${m.size_mb} MB)`;
+        selB.appendChild(optB);
+      });
+
+      if (list.length >= 2) {
+        selA.selectedIndex = 0;
+        selB.selectedIndex = 1;
+      }
+    }
+
+    function toggleComparatorView() {
+      const mainEl = document.getElementById("mainLayout");
+      const compEl = document.getElementById("comparatorLayout");
+      const btn = document.getElementById("toggleCompBtn");
+      const showingComp = compEl.style.display === "flex";
+
+      if (showingComp) {
+        compEl.style.display = "none";
+        mainEl.style.display = "flex";
+        btn.textContent = "⚖️ Comparar Partidas";
+      } else {
+        pause();
+        mainEl.style.display = "none";
+        compEl.style.display = "flex";
+        btn.textContent = "🎮 Voltar ao Player 2D";
+      }
+    }
+
+    function exportDatasetZip() {
+      const sel = document.getElementById("matchSelect");
+      const path = sel.value;
+      if (!path) {
+        alert("Selecione uma partida antes de exportar o dataset.");
+        return;
+      }
+      window.open(`/api/export_dataset?path=${encodeURIComponent(path)}`, "_blank");
+    }
+
+    async function runMatchComparison() {
+      const pathA = document.getElementById("compMatchA")?.value;
+      const pathB = document.getElementById("compMatchB")?.value;
+      const team = document.getElementById("compTeamFocus")?.value || "yellow";
+      if (!pathA || !pathB) {
+        alert("Selecione duas partidas para comparar.");
+        return;
+      }
+
+      const tbody = document.getElementById("compTableBody");
+      tbody.innerHTML = "<tr><td colspan='4' style='color: #38bdf8;'>Processando partidas e calculando deltas...</td></tr>";
+
+      try {
+        const res = await fetch(`/api/compare?path_a=${encodeURIComponent(pathA)}&path_b=${encodeURIComponent(pathB)}&team=${encodeURIComponent(team)}`);
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          tbody.innerHTML = `<tr><td colspan='4' style='color: #f87171;'>${data.error || "Erro ao comparar partidas."}</td></tr>`;
+          return;
+        }
+
+        const ma = data.match_a;
+        const mb = data.match_b;
+        document.getElementById("compHeaderSubtitle").textContent = `${ma.match_name} (${ma.duration_sec}s) vs ${mb.match_name} (${mb.duration_sec}s)`;
+        document.getElementById("compColA").textContent = `A: ${ma.match_name}`;
+        document.getElementById("compColB").textContent = `B: ${mb.match_name}`;
+
+        tbody.innerHTML = "";
+        (data.metrics || []).forEach(row => {
+          const tr = document.createElement("tr");
+          const unit = row.unit ? ` ${row.unit}` : "";
+          const sign = row.delta > 0 ? "+" : "";
+          const deltaClass = row.trend === "improved" ? "delta-improved" : (row.trend === "regressed" ? "delta-regressed" : "delta-neutral");
+          const arrow = row.trend === "improved" ? "▲ " : (row.trend === "regressed" ? "▼ " : "• ");
+
+          tr.innerHTML = `
+            <td><b>${row.label}</b></td>
+            <td>${row.val_a}${unit}</td>
+            <td>${row.val_b}${unit}</td>
+            <td class="${deltaClass}">${arrow}${sign}${row.delta}${unit}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        drawComparisonChart(data);
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan='4' style='color: #f87171;'>Erro na requisição: ${err}</td></tr>`;
+      }
+    }
+
+    function drawComparisonChart(data) {
+      const c = document.getElementById("compBarCanvas");
+      if (!c || !data?.metrics) return;
+      const gCtx = c.getContext("2d");
+      const w = c.width;
+      const h = c.height;
+      gCtx.clearRect(0, 0, w, h);
+
+      const keysToPlot = [
+        "possession_pct",
+        "pass_accuracy_pct",
+        "pitch_control_pct",
+        "pressing_intensity_pct",
+        "xg",
+        "fast_transitions",
+      ];
+      const items = data.metrics.filter(m => keysToPlot.includes(m.key));
+      if (!items.length) return;
+
+      const padL = 45, padR = 25, padT = 28, padB = 45;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const groupW = plotW / items.length;
+      const barW = Math.min(28, groupW * 0.28);
+
+      // Horizontal baseline
+      gCtx.strokeStyle = "#334155";
+      gCtx.lineWidth = 1;
+      gCtx.beginPath();
+      gCtx.moveTo(padL, padT + plotH);
+      gCtx.lineTo(w - padR, padT + plotH);
+      gCtx.stroke();
+
+      items.forEach((m, idx) => {
+        const maxVal = (m.unit === "%") ? 100.0 : Math.max(1.0, m.val_a, m.val_b);
+        const hA = (Math.min(maxVal, Math.max(0, m.val_a)) / maxVal) * plotH;
+        const hB = (Math.min(maxVal, Math.max(0, m.val_b)) / maxVal) * plotH;
+
+        const gx = padL + idx * groupW + groupW / 2;
+        const xA = gx - barW - 3;
+        const xB = gx + 3;
+
+        gCtx.fillStyle = "#38bdf8";
+        gCtx.fillRect(xA, padT + plotH - hA, barW, hA);
+
+        gCtx.fillStyle = "#a855f7";
+        gCtx.fillRect(xB, padT + plotH - hB, barW, hB);
+
+        gCtx.fillStyle = "#cbd5e1";
+        gCtx.font = "10px monospace";
+        gCtx.textAlign = "center";
+        gCtx.fillText(String(m.val_a), xA + barW / 2, padT + plotH - hA - 6);
+        gCtx.fillText(String(m.val_b), xB + barW / 2, padT + plotH - hB - 6);
+
+        gCtx.fillStyle = "#94a3b8";
+        gCtx.font = "600 10px sans-serif";
+        const shortLabel = m.label.split("(")[0].trim();
+        gCtx.fillText(shortLabel, gx, padT + plotH + 16);
+      });
+
+      // Legend
+      gCtx.font = "bold 11px sans-serif";
+      gCtx.textAlign = "left";
+      gCtx.fillStyle = "#38bdf8";
+      gCtx.fillText("■ Partida A (Base)", padL, 16);
+      gCtx.fillStyle = "#a855f7";
+      gCtx.fillText("■ Partida B (Alvo)", padL + 140, 16);
+    }
+
+    function exportPdfReport() {
+      const sel = document.getElementById("matchSelect");
+      const path = sel.value;
+      if (!path) {
+        alert("Selecione uma partida antes de exportar o relatório.");
+        return;
+      }
+      window.open(`/api/export_pdf?path=${encodeURIComponent(path)}`, "_blank");
     }
 
     async function loadSelectedMatch() {
@@ -663,8 +1152,10 @@
 
         // Update UI Dashboard
         updateDashboardUI();
-        renderEventFeed();
+        renderVerticalEvents();
         renderRobotTable();
+        cachedHeatmapTarget = null;
+        updateHeatmapSelectOptions();
 
         drawFrame(0);
       } catch (err) {
@@ -711,30 +1202,112 @@
       document.getElementById("distB").textContent = k.dist_b + " m";
       document.getElementById("spdY").textContent = k.max_spd_y + " m/s";
       document.getElementById("spdB").textContent = k.max_spd_b + " m/s";
+
+      // Formations & Convex Hull KPIs
+      const fm = currentMatchData.formations;
+      if (fm) {
+        document.getElementById("areaY").textContent = fm.yellow.avg_area_m2 + " m²";
+        document.getElementById("areaB").textContent = fm.blue.avg_area_m2 + " m²";
+        document.getElementById("widthY").textContent = fm.yellow.avg_width_m + " m";
+        document.getElementById("widthB").textContent = fm.blue.avg_width_m + " m";
+        document.getElementById("lenY").textContent = fm.yellow.avg_length_m + " m";
+        document.getElementById("lenB").textContent = fm.blue.avg_length_m + " m";
+        document.getElementById("stretchY").textContent = fm.yellow.avg_stretch_index_m + " m";
+        document.getElementById("stretchB").textContent = fm.blue.avg_stretch_index_m + " m";
+        document.getElementById("centroidY").textContent = `(${fm.yellow.avg_centroid[0]}, ${fm.yellow.avg_centroid[1]})`;
+        document.getElementById("centroidB").textContent = `(${fm.blue.avg_centroid[0]}, ${fm.blue.avg_centroid[1]})`;
+      }
+
+      // Pitch Control & Transitions KPIs
+      document.getElementById("pcAvgY").textContent = (k.pitch_ctrl_y ?? 50.0) + "%";
+      document.getElementById("pcAvgB").textContent = (k.pitch_ctrl_b ?? 50.0) + "%";
+
+      const tr = currentMatchData.transitions;
+      if (tr) {
+        document.getElementById("fastTransY").textContent = tr.yellow.fast_transitions;
+        document.getElementById("fastTransB").textContent = tr.blue.fast_transitions;
+        document.getElementById("highPressY").textContent = tr.yellow.high_press_recoveries;
+        document.getElementById("highPressB").textContent = tr.blue.high_press_recoveries;
+        document.getElementById("recTimeY").textContent = tr.yellow.avg_recovery_time_sec.toFixed(2) + " s";
+        document.getElementById("recTimeB").textContent = tr.blue.avg_recovery_time_sec.toFixed(2) + " s";
+        document.getElementById("pressPctY").textContent = tr.yellow.pressing_intensity_pct.toFixed(1) + "%";
+        document.getElementById("pressPctB").textContent = tr.blue.pressing_intensity_pct.toFixed(1) + "%";
+        document.getElementById("pressDistY").textContent = tr.yellow.avg_pressing_dist_m.toFixed(2) + "m";
+        document.getElementById("pressDistB").textContent = tr.blue.avg_pressing_dist_m.toFixed(2) + "m";
+        document.getElementById("ppdaY").textContent = tr.yellow.ppda.toFixed(1);
+        document.getElementById("ppdaB").textContent = tr.blue.ppda.toFixed(1);
+      }
+
+      drawTacticalRadarChart();
     }
 
-    function renderEventFeed() {
-      const bar = document.getElementById("eventsBar");
-      bar.innerHTML = "";
+    // Vertical Event Feed Logic
+    function setEventFilter(filter, btn) {
+      currentEventFilter = filter;
+      document.querySelectorAll(".filter-pills .pill").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      renderVerticalEvents();
+    }
 
-      const events = currentMatchData.events || [];
-      if (events.length === 0) {
-        bar.innerHTML = "<span style='font-size: 12px; color: var(--text-muted);'>Nenhum evento registrado nesta partida.</span>";
+    function renderVerticalEvents() {
+      const container = document.getElementById("eventsVerticalList");
+      container.innerHTML = "";
+
+      const events = currentMatchData?.events || [];
+      document.getElementById("eventCountTotal").textContent = events.length;
+
+      const filtered = events.filter(e => {
+        if (currentEventFilter === "all") return true;
+        return e.type === currentEventFilter;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div style="font-size: 12px; color: var(--text-muted); padding: 12px; text-align: center;">Nenhum evento do tipo "${currentEventFilter}".</div>`;
         return;
       }
 
-      events.forEach(e => {
-        const chip = document.createElement("div");
-        chip.className = `event-chip ${e.type}`;
+      filtered.forEach(e => {
+        const row = document.createElement("div");
+        row.className = `event-row ${e.type}`;
 
         let icon = "🎯";
-        if (e.type === "shot") icon = "⚽";
-        else if (e.type === "save") icon = "🧤";
-        else if (e.type === "tackle") icon = "🛡️";
+        let tagClass = "tag-pass";
+        let tagText = "PASSE";
 
-        chip.innerHTML = `<span>${icon}</span> <b>${formatTime(e.t)}</b> - ${e.desc}`;
-        chip.onclick = () => jumpToTime(e.t);
-        bar.appendChild(chip);
+        if (e.type === "shot") {
+          icon = "⚽";
+          tagClass = "tag-shot";
+          tagText = "CHUTE (xG)";
+        } else if (e.type === "save") {
+          icon = "🧤";
+          tagClass = "tag-save";
+          tagText = "DEFESA";
+        } else if (e.type === "tackle") {
+          icon = "🛡️";
+          tagClass = "tag-tackle";
+          tagText = "DESARME";
+        } else if (e.type === "transition") {
+          icon = "⚡";
+          tagClass = "tag-transition";
+          tagText = e.subtype === "high_press_recovery" ? "PRESSÃO" : "TRANSIÇÃO";
+        }
+
+        const teamBadge = e.team === "yellow" ? `<span class="badge-y">[Amarelo]</span>` : `<span class="badge-b">[Azul]</span>`;
+
+        row.innerHTML = `
+          <div class="event-row-left">
+            <span class="event-time">${formatTime(e.t)}</span>
+            <span class="event-tag ${tagClass}">${icon} ${tagText}</span>
+            ${teamBadge}
+            <span style="color: #cbd5e1;">${e.desc}</span>
+          </div>
+          <button style="padding: 2px 8px; font-size: 11px; background: #334155;" onclick="event.stopPropagation(); jumpToTime(${e.t})">
+            ▶ Pular
+          </button>
+        `;
+
+        row.onclick = () => jumpToTime(e.t);
+        container.appendChild(row);
       });
     }
 
@@ -907,11 +1480,627 @@
       ctx.strokeRect(right, toCanvasY(goalWidth / 2), goalDepth * scale, goalWidth * scale);
     }
 
+    // Re-stroke field lines on top of heatmap so markings stay sharp
+    function drawPitchLinesOnly() {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.lineWidth = 2;
+
+      const left = toCanvasX(-fieldLength / 2);
+      const right = toCanvasX(fieldLength / 2);
+      const top = toCanvasY(fieldWidth / 2);
+      const bottom = toCanvasY(-fieldWidth / 2);
+
+      ctx.strokeRect(left, top, right - left, bottom - top);
+
+      ctx.beginPath();
+      ctx.moveTo(toCanvasX(0), top);
+      ctx.lineTo(toCanvasX(0), bottom);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(toCanvasX(0), toCanvasY(0), centerRadius * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeRect(left, toCanvasY(penaltyWidth / 2), penaltyDepth * scale, penaltyWidth * scale);
+      ctx.strokeRect(right - penaltyDepth * scale, toCanvasY(penaltyWidth / 2), penaltyDepth * scale, penaltyWidth * scale);
+
+      ctx.strokeStyle = "#eab308";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(left - goalDepth * scale, toCanvasY(goalWidth / 2), goalDepth * scale, goalWidth * scale);
+
+      ctx.strokeStyle = "#38bdf8";
+      ctx.strokeRect(right, toCanvasY(goalWidth / 2), goalDepth * scale, goalWidth * scale);
+      ctx.restore();
+    }
+
+    // ==========================================
+    // Spatial Heatmap Overlay Renderer
+    // ==========================================
+    let heatmapOffscreenCanvas = null;
+    let cachedHeatmapTarget = null;
+
+    function onHeatmapToggleChange() {
+      drawFrame(currentFrameIdx);
+    }
+
+    function onHeatmapTargetChange() {
+      cachedHeatmapTarget = null;
+      drawFrame(currentFrameIdx);
+    }
+
+    function onHeatmapSensitivityChange() {
+      cachedHeatmapTarget = null;
+      drawFrame(currentFrameIdx);
+    }
+
+    function updateHeatmapSelectOptions() {
+      const yOpt = document.getElementById("optgroupYellowBots");
+      const bOpt = document.getElementById("optgroupBlueBots");
+      if (!yOpt || !bOpt) return;
+
+      yOpt.innerHTML = "";
+      bOpt.innerHTML = "";
+
+      const hm = currentMatchData?.heatmaps;
+      if (!hm) return;
+
+      if (hm.yellow_robots) {
+        Object.keys(hm.yellow_robots).sort((a,b) => parseInt(a) - parseInt(b)).forEach(id => {
+          const opt = document.createElement("option");
+          opt.value = `yellow_robot:${id}`;
+          opt.textContent = `🟡 Amarelo #${id}`;
+          yOpt.appendChild(opt);
+        });
+      }
+
+      if (hm.blue_robots) {
+        Object.keys(hm.blue_robots).sort((a,b) => parseInt(a) - parseInt(b)).forEach(id => {
+          const opt = document.createElement("option");
+          opt.value = `blue_robot:${id}`;
+          opt.textContent = `🔵 Azul #${id}`;
+          bOpt.appendChild(opt);
+        });
+      }
+    }
+
+    function getHeatmapData(target) {
+      if (!currentMatchData?.heatmaps) return null;
+      const hm = currentMatchData.heatmaps;
+      if (target === "ball") return hm.ball;
+      if (target === "yellow") return hm.yellow;
+      if (target === "blue") return hm.blue;
+      if (target.startsWith("yellow_robot:")) {
+        const id = target.split(":")[1];
+        return hm.yellow_robots ? hm.yellow_robots[id] : null;
+      }
+      if (target.startsWith("blue_robot:")) {
+        const id = target.split(":")[1];
+        return hm.blue_robots ? hm.blue_robots[id] : null;
+      }
+      return null;
+    }
+
+    function getHeatmapColor(v) {
+      // 0.0 - 0.2: blue to cyan
+      // 0.2 - 0.45: cyan to green
+      // 0.45 - 0.75: green to yellow
+      // 0.75 - 1.0: yellow to red
+      let r = 0, g = 0, b = 0;
+      if (v <= 0.2) {
+        const t = v / 0.2;
+        r = 0;
+        g = Math.round(210 * t);
+        b = 255;
+      } else if (v <= 0.45) {
+        const t = (v - 0.2) / 0.25;
+        r = 0;
+        g = 255;
+        b = Math.round(255 * (1 - t));
+      } else if (v <= 0.75) {
+        const t = (v - 0.45) / 0.3;
+        r = Math.round(255 * t);
+        g = 255;
+        b = 0;
+      } else {
+        const t = (v - 0.75) / 0.25;
+        r = 255;
+        g = Math.round(255 * (1 - t * 0.9));
+        b = 0;
+      }
+
+      const alpha = Math.min(235, Math.round(75 + Math.pow(v, 0.8) * 160));
+      return [r, g, b, alpha];
+    }
+
+    function renderHeatmapToOffscreen(gridData, nx, ny) {
+      if (!heatmapOffscreenCanvas) {
+        heatmapOffscreenCanvas = document.createElement("canvas");
+      }
+      heatmapOffscreenCanvas.width = nx;
+      heatmapOffscreenCanvas.height = ny;
+      const offCtx = heatmapOffscreenCanvas.getContext("2d");
+      const imgData = offCtx.createImageData(nx, ny);
+      const data = imgData.data;
+
+      const sensitivity = parseFloat(document.getElementById("heatmapSensitivity")?.value) || 1.0;
+      const exp = 1.0 / Math.max(0.2, sensitivity);
+
+      for (let r = 0; r < ny; r++) {
+        const row = gridData[r] || [];
+        for (let c = 0; c < nx; c++) {
+          let val = row[c] || 0.0;
+          const idx = (r * nx + c) * 4;
+          if (val > 0.015) {
+            if (sensitivity !== 1.0) {
+              val = Math.min(1.0, Math.pow(val, exp));
+            }
+            const [cr, cg, cb, ca] = getHeatmapColor(val);
+            data[idx] = cr;
+            data[idx + 1] = cg;
+            data[idx + 2] = cb;
+            data[idx + 3] = ca;
+          } else {
+            data[idx + 3] = 0;
+          }
+        }
+      }
+
+      offCtx.putImageData(imgData, 0, 0);
+    }
+
+    function drawHeatmapOverlay() {
+      if (!currentMatchData?.heatmaps) return;
+      const hm = currentMatchData.heatmaps;
+      const target = document.getElementById("heatmapTarget")?.value || "ball";
+      const sens = document.getElementById("heatmapSensitivity")?.value || "1";
+
+      const cacheKey = `${target}_${sens}_${currentMatchData.metadata?.duration_sec}`;
+      if (cachedHeatmapTarget !== cacheKey || !heatmapOffscreenCanvas) {
+        const grid = getHeatmapData(target);
+        if (!grid || !grid.length) return;
+        renderHeatmapToOffscreen(grid, hm.nx, hm.ny);
+        cachedHeatmapTarget = cacheKey;
+      }
+
+      if (!heatmapOffscreenCanvas) return;
+
+      const left = toCanvasX(-fieldLength / 2);
+      const right = toCanvasX(fieldLength / 2);
+      const top = toCanvasY(fieldWidth / 2);
+      const bottom = toCanvasY(-fieldWidth / 2);
+
+      const opacity = parseFloat(document.getElementById("heatmapOpacity")?.value) || 0.75;
+
+      ctx.save();
+      ctx.globalAlpha = opacity;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(heatmapOffscreenCanvas, left, top, right - left, bottom - top);
+      ctx.restore();
+    }
+
+    // Render Pass Network Graph Overlay
+    function drawPassNetworkOverlay() {
+      const showNetwork = document.getElementById("passNetworkToggle").checked;
+      if (!showNetwork || !currentMatchData?.pass_network) return;
+
+      const team = document.getElementById("passNetworkTeam").value;
+      const network = currentMatchData.pass_network[team];
+      if (!network || !network.nodes.length) return;
+
+      const isYellow = (team === "yellow");
+      const edgeColor = isYellow ? "rgba(234, 179, 8, 0.75)" : "rgba(59, 130, 246, 0.75)";
+      const nodeBg = isYellow ? "#eab308" : "#3b82f6";
+      const nodeBorder = isYellow ? "#713f12" : "#1e3a8a";
+
+      // Map node id -> node object
+      const nodeMap = {};
+      network.nodes.forEach(n => { nodeMap[n.id] = n; });
+
+      // 1. Draw directed edges
+      network.edges.forEach(e => {
+        const fromNode = nodeMap[e.from];
+        const toNode = nodeMap[e.to];
+        if (!fromNode || !toNode) return;
+
+        const x1 = toCanvasX(fromNode.x);
+        const y1 = toCanvasY(fromNode.y);
+        const x2 = toCanvasX(toNode.x);
+        const y2 = toCanvasY(toNode.y);
+
+        // Line thickness proportional to pass count
+        const lineWidth = Math.min(8, Math.max(2, e.count * 1.5));
+        ctx.strokeStyle = edgeColor;
+        ctx.lineWidth = lineWidth;
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        // Pass count badge on edge midpoint
+        const midX = (x1 + x2) / 2;
+        const midY = (y1 + y2) / 2;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.beginPath();
+        ctx.arc(midX, midY, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 9px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(e.count), midX, midY);
+      });
+
+      // 2. Draw nodes at average positions
+      network.nodes.forEach(n => {
+        const cx = toCanvasX(n.x);
+        const cy = toCanvasY(n.y);
+        const nodeRadius = Math.min(18, Math.max(10, 8 + Math.sqrt(n.total_passes) * 2.5));
+
+        // Outer glow
+        ctx.fillStyle = nodeBg;
+        ctx.strokeStyle = nodeBorder;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, nodeRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Text
+        ctx.fillStyle = isYellow ? "#000" : "#fff";
+        ctx.font = "bold 11px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("#" + n.id, cx, cy);
+      });
+    }
+
+    // ==========================================
+    // Tactical Formations & Convex Hull Overlay
+    // ==========================================
+    function jsConvexHull(points) {
+      if (points.length <= 2) return points;
+      const sorted = points.slice().sort((a, b) => a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]);
+      const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+      const lower = [];
+      for (const p of sorted) {
+        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+          lower.pop();
+        }
+        lower.push(p);
+      }
+      const upper = [];
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        const p = sorted[i];
+        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+          upper.pop();
+        }
+        upper.push(p);
+      }
+      lower.pop();
+      upper.pop();
+      return lower.concat(upper);
+    }
+
+    function jsPolygonArea(hull) {
+      let a = 0;
+      for (let i = 0; i < hull.length; i++) {
+        const j = (i + 1) % hull.length;
+        a += hull[i][0] * hull[j][1] - hull[j][0] * hull[i][1];
+      }
+      return Math.abs(a) / 2.0;
+    }
+
+    function drawFormationsOverlay(f) {
+      if (!document.getElementById("formationToggle")?.checked) return;
+
+      // Draw Yellow Team Shape
+      drawSingleTeamShape(f.y || [], "yellow", "rgba(234, 179, 8, 0.16)", "rgba(234, 179, 8, 0.85)", "#eab308");
+
+      // Draw Blue Team Shape
+      drawSingleTeamShape(f.b || [], "blue", "rgba(59, 130, 246, 0.16)", "rgba(59, 130, 246, 0.85)", "#38bdf8");
+    }
+
+    function drawSingleTeamShape(bots, teamName, fillStyle, strokeStyle, badgeColor) {
+      if (bots.length < 3) return;
+
+      const pts = bots.map(b => [b[1], b[2]]);
+      const hull = jsConvexHull(pts);
+      const area = jsPolygonArea(hull);
+
+      const xs = pts.map(p => p[0]);
+      const ys = pts.map(p => p[1]);
+      const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
+      const cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+
+      // 1. Draw Convex Hull Polygon
+      ctx.save();
+      ctx.fillStyle = fillStyle;
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+
+      ctx.beginPath();
+      for (let i = 0; i < hull.length; i++) {
+        const hx = toCanvasX(hull[i][0]);
+        const hy = toCanvasY(hull[i][1]);
+        if (i === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 2. Draw Team Centroid Crosshair
+      const canvasCx = toCanvasX(cx);
+      const canvasCy = toCanvasY(cy);
+
+      ctx.save();
+      ctx.strokeStyle = badgeColor;
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      ctx.arc(canvasCx, canvasCy, 6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(canvasCx - 9, canvasCy);
+      ctx.lineTo(canvasCx + 9, canvasCy);
+      ctx.moveTo(canvasCx, canvasCy - 9);
+      ctx.lineTo(canvasCx, canvasCy + 9);
+      ctx.stroke();
+
+      // Badge tag: Area and Width
+      const width = Math.max(...ys) - Math.min(...ys);
+      const length = Math.max(...xs) - Math.min(...xs);
+
+      const tagText = `${teamName === 'yellow' ? '🟡' : '🔵'} ${area.toFixed(1)} m² (L:${width.toFixed(1)}m P:${length.toFixed(1)}m)`;
+      ctx.font = "bold 9px monospace";
+      const tw = ctx.measureText(tagText).width;
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.fillRect(canvasCx - tw / 2 - 4, canvasCy + 9, tw + 8, 15);
+      ctx.strokeStyle = badgeColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(canvasCx - tw / 2 - 4, canvasCy + 9, tw + 8, 15);
+
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tagText, canvasCx, canvasCy + 16);
+      ctx.restore();
+    }
+
+    // ==========================================
+    // Live Pitch Control (Spearman Model) & Radar Chart
+    // ==========================================
+    let pcOffscreenCanvas = null;
+
+    function drawPitchControlOverlay(f) {
+      const yBots = f.y || [];
+      const bBots = f.b || [];
+      const nx = 45;
+      const ny = 30;
+      const vMax = 2.5;
+      const lambda = 4.0;
+
+      if (!pcOffscreenCanvas) {
+        pcOffscreenCanvas = document.createElement("canvas");
+        pcOffscreenCanvas.width = nx;
+        pcOffscreenCanvas.height = ny;
+      }
+
+      const offCtx = pcOffscreenCanvas.getContext("2d");
+      const imgData = offCtx.createImageData(nx, ny);
+      const data = imgData.data;
+
+      let sumYellow = 0.0;
+
+      for (let r = 0; r < ny; r++) {
+        // Row 0 corresponds to top (+fieldWidth / 2)
+        const wy = (fieldWidth / 2.0) - (r / Math.max(1, ny - 1)) * fieldWidth;
+        for (let c = 0; c < nx; c++) {
+          const wx = (-fieldLength / 2.0) + (c / Math.max(1, nx - 1)) * fieldLength;
+
+          let pY = 0.5;
+          if (yBots.length === 0 && bBots.length === 0) {
+            pY = 0.5;
+          } else if (yBots.length === 0) {
+            pY = 0.0;
+          } else if (bBots.length === 0) {
+            pY = 1.0;
+          } else {
+            let tY = 1e9;
+            for (let i = 0; i < yBots.length; i++) {
+              const d = Math.hypot(wx - yBots[i][1], wy - yBots[i][2]) / vMax;
+              if (d < tY) tY = d;
+            }
+            let tB = 1e9;
+            for (let i = 0; i < bBots.length; i++) {
+              const d = Math.hypot(wx - bBots[i][1], wy - bBots[i][2]) / vMax;
+              if (d < tB) tB = d;
+            }
+            const dt = Math.max(-5.0, Math.min(5.0, tB - tY));
+            pY = 1.0 / (1.0 + Math.exp(-lambda * dt));
+          }
+
+          sumYellow += pY;
+          const idx = (r * nx + c) * 4;
+          const diff = pY - 0.5;
+          const strength = Math.min(1.0, Math.abs(diff) * 2.0);
+
+          if (diff >= 0.02) {
+            // Yellow dominance
+            data[idx] = 234;
+            data[idx + 1] = 179;
+            data[idx + 2] = 8;
+            data[idx + 3] = Math.round(strength * 145);
+          } else if (diff <= -0.02) {
+            // Blue dominance
+            data[idx] = 59;
+            data[idx + 1] = 130;
+            data[idx + 2] = 246;
+            data[idx + 3] = Math.round(strength * 145);
+          } else {
+            // Contested boundary
+            data[idx] = 255;
+            data[idx + 1] = 255;
+            data[idx + 2] = 255;
+            data[idx + 3] = 20;
+          }
+        }
+      }
+
+      offCtx.putImageData(imgData, 0, 0);
+
+      const left = toCanvasX(-fieldLength / 2);
+      const right = toCanvasX(fieldLength / 2);
+      const top = toCanvasY(fieldWidth / 2);
+      const bottom = toCanvasY(-fieldWidth / 2);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(pcOffscreenCanvas, left, top, right - left, bottom - top);
+      ctx.restore();
+
+      const yPct = (sumYellow / (nx * ny)) * 100.0;
+      const bPct = 100.0 - yPct;
+      const badge = document.getElementById("pcBadge");
+      if (badge) {
+        badge.style.display = "flex";
+        document.getElementById("pcFrameY").textContent = yPct.toFixed(1) + "%";
+        document.getElementById("pcFrameB").textContent = bPct.toFixed(1) + "%";
+      }
+    }
+
+    function drawTacticalRadarChart() {
+      const rCanvas = document.getElementById("radarCanvas");
+      if (!rCanvas || !currentMatchData) return;
+      const rCtx = rCanvas.getContext("2d");
+      const w = rCanvas.width;
+      const h = rCanvas.height;
+      rCtx.clearRect(0, 0, w, h);
+
+      const k = currentMatchData.kpis || {};
+      const tr = currentMatchData.transitions || { yellow: {}, blue: {} };
+
+      const maxXg = Math.max(0.5, k.xg_y || 0, k.xg_b || 0);
+      const maxTrans = Math.max(3, (tr.yellow?.fast_transitions || 0) + (tr.yellow?.high_press_recoveries || 0), (tr.blue?.fast_transitions || 0) + (tr.blue?.high_press_recoveries || 0));
+
+      const axes = [
+        { label: "Posse (%)", y: (k.possession_y || 0) / 100.0, b: (k.possession_b || 0) / 100.0 },
+        { label: "Acurácia Passe", y: (k.passes_y_acc || 0) / 100.0, b: (k.passes_b_acc || 0) / 100.0 },
+        { label: "Ataque (xG)", y: (k.xg_y || 0) / maxXg, b: (k.xg_b || 0) / maxXg },
+        { label: "Domínio (Pitch Ctrl)", y: (k.pitch_ctrl_y ?? 50) / 100.0, b: (k.pitch_ctrl_b ?? 50) / 100.0 },
+        { label: "Pressão (%)", y: (tr.yellow?.pressing_intensity_pct || 0) / 100.0, b: (tr.blue?.pressing_intensity_pct || 0) / 100.0 },
+        { label: "Transições", y: ((tr.yellow?.fast_transitions || 0) + (tr.yellow?.high_press_recoveries || 0)) / maxTrans, b: ((tr.blue?.fast_transitions || 0) + (tr.blue?.high_press_recoveries || 0)) / maxTrans },
+      ];
+
+      const cx = w / 2;
+      const cy = h / 2 + 4;
+      const radius = Math.min(w, h) * 0.34;
+      const n = axes.length;
+
+      // Draw concentric rings
+      rCtx.strokeStyle = "#334155";
+      rCtx.lineWidth = 1;
+      [0.25, 0.5, 0.75, 1.0].forEach(level => {
+        rCtx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+          const x = cx + Math.cos(angle) * radius * level;
+          const y = cy + Math.sin(angle) * radius * level;
+          if (i === 0) rCtx.moveTo(x, y);
+          else rCtx.lineTo(x, y);
+        }
+        rCtx.closePath();
+        rCtx.stroke();
+      });
+
+      // Draw spokes and labels
+      rCtx.font = "600 11px sans-serif";
+      rCtx.fillStyle = "#cbd5e1";
+      for (let i = 0; i < n; i++) {
+        const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        const xEnd = cx + Math.cos(angle) * radius;
+        const yEnd = cy + Math.sin(angle) * radius;
+
+        rCtx.beginPath();
+        rCtx.moveTo(cx, cy);
+        rCtx.lineTo(xEnd, yEnd);
+        rCtx.stroke();
+
+        const lx = cx + Math.cos(angle) * (radius + 22);
+        const ly = cy + Math.sin(angle) * (radius + 16);
+        rCtx.textAlign = Math.abs(Math.cos(angle)) < 0.15 ? "center" : (Math.cos(angle) > 0 ? "left" : "right");
+        rCtx.textBaseline = "middle";
+        rCtx.fillText(axes[i].label, lx, ly);
+      }
+
+      const drawPolygon = (key, fill, stroke) => {
+        rCtx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const val = Math.max(0.08, Math.min(1.0, axes[i][key] || 0));
+          const angle = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+          const x = cx + Math.cos(angle) * radius * val;
+          const y = cy + Math.sin(angle) * radius * val;
+          if (i === 0) rCtx.moveTo(x, y);
+          else rCtx.lineTo(x, y);
+        }
+        rCtx.closePath();
+        rCtx.fillStyle = fill;
+        rCtx.fill();
+        rCtx.strokeStyle = stroke;
+        rCtx.lineWidth = 2;
+        rCtx.stroke();
+      };
+
+      drawPolygon("y", "rgba(234, 179, 8, 0.25)", "#eab308");
+      drawPolygon("b", "rgba(59, 130, 246, 0.25)", "#3b82f6");
+    }
+
     function drawFrame(idx) {
       if (!frames[idx]) return;
       const f = frames[idx];
 
       drawEmptyPitch();
+
+      // Check if Pitch Control Overlay is enabled
+      const showPitchControl = document.getElementById("pitchControlToggle")?.checked;
+      if (showPitchControl) {
+        drawPitchControlOverlay(f);
+        drawPitchLinesOnly();
+      } else {
+        const pcBadge = document.getElementById("pcBadge");
+        if (pcBadge) pcBadge.style.display = "none";
+      }
+
+      // Check if Spatial Heatmap is enabled
+      const showHeatmap = document.getElementById("heatmapToggle")?.checked;
+      if (showHeatmap) {
+        drawHeatmapOverlay();
+        drawPitchLinesOnly();
+      }
+
+      // Check if Formations & Convex Hull is enabled
+      const showFormation = document.getElementById("formationToggle")?.checked;
+      if (showFormation) {
+        drawFormationsOverlay(f);
+      }
+
+      // Check if Pass Network Overlay is enabled
+      const showNetwork = document.getElementById("passNetworkToggle").checked;
+      if (showNetwork) {
+        drawPassNetworkOverlay();
+      }
 
       // Update RefBox badge and Time Clock
       document.getElementById("refBadge").textContent = `RefBox: ${f.cmd || 'NORMAL'}`;
@@ -982,7 +2171,7 @@
 
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(-theta); // Canvas Y is inverted
+      ctx.rotate(-theta);
 
       // Body Circle
       ctx.fillStyle = bodyColor;
@@ -1011,7 +2200,7 @@
       ctx.fill();
 
       // ID Text
-      ctx.rotate(theta); // Rotate back for upright text
+      ctx.rotate(theta);
       ctx.fillStyle = textColor;
       const fontSize = Math.max(9, Math.round(radius * 0.85));
       ctx.font = `bold ${fontSize}px monospace`;

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from src.analyzer import SSLMatchAnalyzer
+from src.comparator import compare_match_summaries
 
 
 def is_ssl_binary_log(p: Path) -> bool:
@@ -154,6 +155,19 @@ class MatchCache:
                     }
                 )
 
+        # 4. Tactical Transitions & High-Press Recoveries
+        for tr in analyzer.transition_analyzer.events:
+            label = "Transição Rápida" if tr.event_type == "fast_transition" else "Pressão Pós-Perda"
+            events_feed.append(
+                {
+                    "type": "transition",
+                    "subtype": tr.event_type,
+                    "t": round(tr.timestamp, 2),
+                    "team": tr.team,
+                    "desc": f"{label} ({tr.distance_progressed_m:.1f}m em {tr.duration_sec:.1f}s)",
+                }
+            )
+
         events_feed.sort(key=lambda e: e["t"])
 
         # Player Robot Profiles
@@ -186,6 +200,47 @@ class MatchCache:
                 "tackles": analyzer.defense_analyzer.blue_stats.tackles_by_robot.get(r_id, 0),
                 "saves": analyzer.defense_analyzer.blue_stats.saves_by_robot.get(r_id, 0),
             }
+
+        # Pass Networks (Nodes at average positions, weighted directed edges)
+        y_pass_network = {
+            "nodes": [
+                {
+                    "id": r_id,
+                    "x": round(prof.avg_x, 3),
+                    "y": round(prof.avg_y, 3),
+                    "total_passes": analyzer.pass_analyzer.yellow_stats.passes_by_robot.get(r_id, 0)
+                    + analyzer.pass_analyzer.yellow_stats.receptions_by_robot.get(r_id, 0),
+                }
+                for r_id, prof in analyzer.kinematics_analyzer.yellow_stats.profiles.items()
+            ],
+            "edges": [
+                {"from": p_id, "to": r_id, "count": cnt}
+                for p_id, targets in analyzer.pass_analyzer.yellow_stats.pass_matrix.items()
+                for r_id, cnt in targets.items()
+                if p_id != r_id
+            ],
+        }
+
+        b_pass_network = {
+            "nodes": [
+                {
+                    "id": r_id,
+                    "x": round(prof.avg_x, 3),
+                    "y": round(prof.avg_y, 3),
+                    "total_passes": analyzer.pass_analyzer.blue_stats.passes_by_robot.get(r_id, 0)
+                    + analyzer.pass_analyzer.blue_stats.receptions_by_robot.get(r_id, 0),
+                }
+                for r_id, prof in analyzer.kinematics_analyzer.blue_stats.profiles.items()
+            ],
+            "edges": [
+                {"from": p_id, "to": r_id, "count": cnt}
+                for p_id, targets in analyzer.pass_analyzer.blue_stats.pass_matrix.items()
+                for r_id, cnt in targets.items()
+                if p_id != r_id
+            ],
+        }
+
+        avg_pc_y, avg_pc_b = analyzer.get_pitch_control_averages()
 
         result = {
             "metadata": {
@@ -223,9 +278,16 @@ class MatchCache:
                 "dist_b": round(analyzer.kinematics_analyzer.blue_stats.total_team_distance_m, 1),
                 "max_spd_y": round(analyzer.kinematics_analyzer.yellow_stats.max_team_speed_ms, 2),
                 "max_spd_b": round(analyzer.kinematics_analyzer.blue_stats.max_team_speed_ms, 2),
+                "pitch_ctrl_y": round(avg_pc_y, 1),
+                "pitch_ctrl_b": round(avg_pc_b, 1),
             },
             "events": events_feed,
             "profiles": {"yellow": y_profiles, "blue": b_profiles},
+            "pass_network": {"yellow": y_pass_network, "blue": b_pass_network},
+            "heatmaps": analyzer.heatmap_analyzer.export_all_heatmaps(),
+            "formations": analyzer.formations_analyzer.export_summary(),
+            "transitions": analyzer.get_transitions_summary(),
+            "summary": analyzer.get_summary_dict(),
             "frames": web_frames,
         }
 
@@ -244,6 +306,12 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
         static_dir = str(Path(__file__).resolve().parent / "static")
         super().__init__(*args, directory=static_dir, **kwargs)
 
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        super().end_headers()
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
@@ -259,7 +327,22 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
             self._handle_api_match_data(query)
             return
 
-        # 3. Serve Frontend HTML / Static files
+        # 3. API: Export Executive PDF Tactical Report
+        elif path == "/api/export_pdf":
+            self._handle_api_export_pdf(query)
+            return
+
+        # 4. API: Export Structured Dataset ZIP (frames.csv, robots.csv, events.csv, summary.json)
+        elif path == "/api/export_dataset":
+            self._handle_api_export_dataset(query)
+            return
+
+        # 5. API: Multi-Match Tactical Comparison
+        elif path == "/api/compare":
+            self._handle_api_compare(query)
+            return
+
+        # 6. Serve Frontend HTML / Static files
         if path == "/" or path == "":
             self.path = "/index.html"
         return super().do_GET()
@@ -305,6 +388,101 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self._send_json({"error": f"Erro ao processar partida: {e}"}, status=500)
+
+    def _handle_api_export_pdf(self, query):
+        if "path" not in query:
+            self._send_json({"error": "Parâmetro 'path' obrigatório."}, status=400)
+            return
+
+        raw_path = query["path"][0]
+        root = Path(__file__).resolve().parent.parent.parent
+        log_file = root / raw_path
+
+        if not log_file.exists():
+            self._send_json({"error": f"Arquivo não encontrado: {raw_path}"}, status=404)
+            return
+
+        try:
+            print(f"[*] Gerando relatório executivo PDF para: {log_file.name}...")
+            analyzer = SSLMatchAnalyzer(division="B")
+            analyzer.analyze_log_file(str(log_file))
+
+            import io
+            buf = io.BytesIO()
+            analyzer.generate_pdf_report(buf)
+            pdf_bytes = buf.getvalue()
+
+            stem_clean = log_file.name.replace(".log.gz", "").replace(".log", "")
+            filename = f"relatorio_tatico_{stem_clean}.pdf"
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(pdf_bytes)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(pdf_bytes)
+            print(f"[+] Relatório PDF gerado com sucesso ({len(pdf_bytes)} bytes).")
+        except Exception as e:
+            traceback.print_exc()
+            self._send_json({"error": f"Erro ao gerar relatório PDF: {e}"}, status=500)
+
+    def _handle_api_export_dataset(self, query):
+        if "path" not in query:
+            self._send_json({"error": "Parâmetro 'path' obrigatório."}, status=400)
+            return
+
+        raw_path = query["path"][0]
+        root = Path(__file__).resolve().parent.parent.parent
+        log_file = root / raw_path
+
+        if not log_file.exists():
+            self._send_json({"error": f"Arquivo não encontrado: {raw_path}"}, status=404)
+            return
+
+        try:
+            print(f"[*] Exportando dataset estruturado (ZIP) para: {log_file.name}...")
+            analyzer = SSLMatchAnalyzer(division="B")
+            analyzer.analyze_log_file(str(log_file))
+            zip_bytes = analyzer.export_dataset_zip()
+
+            stem_clean = log_file.name.replace(".log.gz", "").replace(".log", "")
+            filename = f"dataset_{stem_clean}.zip"
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(zip_bytes)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(zip_bytes)
+            print(f"[+] Dataset ZIP exportado ({len(zip_bytes)} bytes).")
+        except Exception as e:
+            traceback.print_exc()
+            self._send_json({"error": f"Erro ao exportar dataset: {e}"}, status=500)
+
+    def _handle_api_compare(self, query):
+        if "path_a" not in query or "path_b" not in query:
+            self._send_json({"error": "Parâmetros 'path_a' e 'path_b' são obrigatórios."}, status=400)
+            return
+
+        root = Path(__file__).resolve().parent.parent.parent
+        log_a = root / query["path_a"][0]
+        log_b = root / query["path_b"][0]
+        team_focus = query.get("team", ["yellow"])[0]
+
+        try:
+            data_a = cache.get_or_parse(str(log_a))
+            data_b = cache.get_or_parse(str(log_b))
+            comparison = compare_match_summaries(
+                data_a["summary"],
+                data_b["summary"],
+                team_focus=team_focus,
+            )
+            self._send_json(comparison)
+        except Exception as e:
+            traceback.print_exc()
+            self._send_json({"error": f"Erro ao comparar partidas: {e}"}, status=500)
 
     def _send_json(self, data_obj, status: int = 200):
         payload = json.dumps(data_obj).encode("utf-8")

@@ -31,6 +31,7 @@ class TacticalReportGenerator:
         yellow_kinematics: Optional[TeamKinematicsStats] = None,
         blue_kinematics: Optional[TeamKinematicsStats] = None,
         spatial_history: Optional[List[SpatialSnapshotMetrics]] = None,
+        transitions: Optional[dict] = None,
         yellow_team_name: str = "Yellow Team",
         blue_team_name: str = "Blue Team",
     ):
@@ -44,6 +45,7 @@ class TacticalReportGenerator:
         self.yk = yellow_kinematics or TeamKinematicsStats()
         self.bk = blue_kinematics or TeamKinematicsStats()
         self.spatial = spatial_history or []
+        self.transitions = transitions or {}
         self.yellow_name = yellow_team_name
         self.blue_name = blue_team_name
 
@@ -91,6 +93,17 @@ class TacticalReportGenerator:
             lines.extend([
                 f"{'Domínio Espacial Médio (Pitch Ctrl)':<35} | {avg_y_ctrl:>14.1f}% | {avg_b_ctrl:>14.1f}%",
                 f"{'Compactação Média (Raio Spread)':<35} | {avg_y_comp:>13.2f}m | {avg_b_comp:>13.2f}m",
+                "=" * 70,
+            ])
+
+        if self.transitions:
+            ty = self.transitions.get("yellow", {})
+            tb = self.transitions.get("blue", {})
+            lines.extend([
+                f"{'Transições Rápidas (Contra-atq)':<35} | {ty.get('fast_transitions', 0):>15} | {tb.get('fast_transitions', 0):>15}",
+                f"{'Pressão Pós-Perda (Recup. Alta)':<35} | {ty.get('high_press_recoveries', 0):>15} | {tb.get('high_press_recoveries', 0):>15}",
+                f"{'Tempo Médio de Recuperação':<35} | {ty.get('avg_recovery_time_sec', 0.0):>13.2f}s | {tb.get('avg_recovery_time_sec', 0.0):>13.2f}s",
+                f"{'Intensidade de Pressão (%)':<35} | {ty.get('pressing_intensity_pct', 0.0):>14.1f}% | {tb.get('pressing_intensity_pct', 0.0):>14.1f}%",
                 "=" * 70,
             ])
 
