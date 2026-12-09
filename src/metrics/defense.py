@@ -108,8 +108,8 @@ class DefenseAnalyzer:
                     dist_to_ball = math.hypot(r.x - bx, r.y - by)
                     in_box = self._is_in_penalty_area(r.x, r.y, defending_team)
 
-                    # Goalkeeper intervention: robot in box makes contact or stops fast ball
-                    if dist_to_ball <= self.dribbler_dist and (in_box or dist_to_ball < 0.15):
+                    # Goalkeeper intervention: robot inside/near penalty box stops incoming shot
+                    if dist_to_ball <= self.dribbler_dist and in_box:
                         # Save executed!
                         stats = self.yellow_stats if defending_team == "yellow" else self.blue_stats
                         stats.goalkeeper_saves += 1
