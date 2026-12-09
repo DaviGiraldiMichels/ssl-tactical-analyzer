@@ -10,6 +10,7 @@ setup(
         "protobuf>=3.20.0",
         "numpy>=1.20.0",
         "matplotlib>=3.1.0",
+        "reportlab>=3.5.0",
     ],
     entry_points={
         "console_scripts": [
