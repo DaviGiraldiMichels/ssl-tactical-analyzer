@@ -60,8 +60,32 @@
     .match-select-container {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
     }
+
+    .comp-view {
+      display: none;
+      flex: 1;
+      height: calc(100vh - 60px);
+      overflow-y: auto;
+      padding: 20px 28px;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .comp-controls {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .delta-improved { color: #34d399; font-weight: bold; }
+    .delta-regressed { color: #f87171; font-weight: bold; }
+    .delta-neutral { color: #94a3b8; }
     select {
       background: var(--card-bg);
       color: var(--text);
@@ -458,11 +482,13 @@
       </select>
       <button onclick="refreshMatchList()">🔄 Atualizar</button>
       <button onclick="exportPdfReport()" class="primary" style="background: #0284c7; gap: 6px;">📄 Exportar PDF</button>
+      <button onclick="exportDatasetZip()" style="background: #0f766e; color: white; gap: 6px;">📦 Dataset (ZIP)</button>
+      <button id="toggleCompBtn" onclick="toggleComparatorView()" style="background: #7c3aed; color: white; gap: 6px;">⚖️ Comparar Partidas</button>
     </div>
   </header>
 
   <!-- Main Layout -->
-  <div class="main-layout">
+  <div class="main-layout" id="mainLayout">
 
     <!-- Left: Pitch Player Canvas -->
     <div class="player-section">
@@ -757,6 +783,54 @@
     </div>
   </div>
 
+  <!-- Multi-Match Comparator View -->
+  <div class="comp-view" id="comparatorLayout">
+    <div class="comp-controls">
+      <h2 style="margin: 0; font-size: 16px; color: var(--accent); margin-right: 8px;">⚖️ Comparador Multi-Partidas</h2>
+      <label style="font-size: 13px; color: var(--text-muted);">
+        Partida A (Base):
+        <select id="compMatchA" style="margin-left: 4px; max-width: 260px;"></select>
+      </label>
+      <label style="font-size: 13px; color: var(--text-muted);">
+        Partida B (Alvo):
+        <select id="compMatchB" style="margin-left: 4px; max-width: 260px;"></select>
+      </label>
+      <label style="font-size: 13px; color: var(--text-muted);">
+        Equipe em Foco:
+        <select id="compTeamFocus" style="margin-left: 4px;">
+          <option value="yellow">🟡 Time Amarelo</option>
+          <option value="blue">🔵 Time Azul</option>
+        </select>
+      </label>
+      <button onclick="runMatchComparison()" class="primary" style="background: #7c3aed;">🔍 Comparar Estratégias</button>
+    </div>
+
+    <div class="kpi-card" style="display: flex; flex-direction: column; align-items: center;">
+      <h3 style="width: 100%; display: flex; justify-content: space-between;">
+        <span>Comparativo Visual de Desempenho (Partida A vs Partida B)</span>
+        <span id="compHeaderSubtitle" style="color: var(--accent); font-weight: 600;">Selecione duas partidas para comparar</span>
+      </h3>
+      <canvas id="compBarCanvas" width="900" height="230" style="background: transparent; max-width: 100%;"></canvas>
+    </div>
+
+    <div class="table-card">
+      <h3>Tabela Quantitativa de Variação (Δ = B - A)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Indicador Tático</th>
+            <th id="compColA">Partida A</th>
+            <th id="compColB">Partida B</th>
+            <th>Variação (Δ)</th>
+          </tr>
+        </thead>
+        <tbody id="compTableBody">
+          <tr><td colspan="4" style="color: var(--text-muted);">Clique em "Comparar Estratégias" para processar e comparar os logs.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <script>
     // App State
     let currentMatchData = null;
@@ -838,10 +912,182 @@
         });
 
         sel.selectedIndex = selectIndex;
+        populateComparatorSelects(list);
         loadSelectedMatch();
       } catch (err) {
         console.error("Erro ao listar partidas:", err);
       }
+    }
+
+    function populateComparatorSelects(list) {
+      const selA = document.getElementById("compMatchA");
+      const selB = document.getElementById("compMatchB");
+      if (!selA || !selB) return;
+      selA.innerHTML = "";
+      selB.innerHTML = "";
+
+      list.forEach(m => {
+        const optA = document.createElement("option");
+        optA.value = m.path;
+        optA.textContent = `${m.name} (${m.size_mb} MB)`;
+        selA.appendChild(optA);
+
+        const optB = document.createElement("option");
+        optB.value = m.path;
+        optB.textContent = `${m.name} (${m.size_mb} MB)`;
+        selB.appendChild(optB);
+      });
+
+      if (list.length >= 2) {
+        selA.selectedIndex = 0;
+        selB.selectedIndex = 1;
+      }
+    }
+
+    function toggleComparatorView() {
+      const mainEl = document.getElementById("mainLayout");
+      const compEl = document.getElementById("comparatorLayout");
+      const btn = document.getElementById("toggleCompBtn");
+      const showingComp = compEl.style.display === "flex";
+
+      if (showingComp) {
+        compEl.style.display = "none";
+        mainEl.style.display = "flex";
+        btn.textContent = "⚖️ Comparar Partidas";
+      } else {
+        pause();
+        mainEl.style.display = "none";
+        compEl.style.display = "flex";
+        btn.textContent = "🎮 Voltar ao Player 2D";
+      }
+    }
+
+    function exportDatasetZip() {
+      const sel = document.getElementById("matchSelect");
+      const path = sel.value;
+      if (!path) {
+        alert("Selecione uma partida antes de exportar o dataset.");
+        return;
+      }
+      window.open(`/api/export_dataset?path=${encodeURIComponent(path)}`, "_blank");
+    }
+
+    async function runMatchComparison() {
+      const pathA = document.getElementById("compMatchA")?.value;
+      const pathB = document.getElementById("compMatchB")?.value;
+      const team = document.getElementById("compTeamFocus")?.value || "yellow";
+      if (!pathA || !pathB) {
+        alert("Selecione duas partidas para comparar.");
+        return;
+      }
+
+      const tbody = document.getElementById("compTableBody");
+      tbody.innerHTML = "<tr><td colspan='4' style='color: #38bdf8;'>Processando partidas e calculando deltas...</td></tr>";
+
+      try {
+        const res = await fetch(`/api/compare?path_a=${encodeURIComponent(pathA)}&path_b=${encodeURIComponent(pathB)}&team=${encodeURIComponent(team)}`);
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          tbody.innerHTML = `<tr><td colspan='4' style='color: #f87171;'>${data.error || "Erro ao comparar partidas."}</td></tr>`;
+          return;
+        }
+
+        const ma = data.match_a;
+        const mb = data.match_b;
+        document.getElementById("compHeaderSubtitle").textContent = `${ma.match_name} (${ma.duration_sec}s) vs ${mb.match_name} (${mb.duration_sec}s)`;
+        document.getElementById("compColA").textContent = `A: ${ma.match_name}`;
+        document.getElementById("compColB").textContent = `B: ${mb.match_name}`;
+
+        tbody.innerHTML = "";
+        (data.metrics || []).forEach(row => {
+          const tr = document.createElement("tr");
+          const unit = row.unit ? ` ${row.unit}` : "";
+          const sign = row.delta > 0 ? "+" : "";
+          const deltaClass = row.trend === "improved" ? "delta-improved" : (row.trend === "regressed" ? "delta-regressed" : "delta-neutral");
+          const arrow = row.trend === "improved" ? "▲ " : (row.trend === "regressed" ? "▼ " : "• ");
+
+          tr.innerHTML = `
+            <td><b>${row.label}</b></td>
+            <td>${row.val_a}${unit}</td>
+            <td>${row.val_b}${unit}</td>
+            <td class="${deltaClass}">${arrow}${sign}${row.delta}${unit}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        drawComparisonChart(data);
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan='4' style='color: #f87171;'>Erro na requisição: ${err}</td></tr>`;
+      }
+    }
+
+    function drawComparisonChart(data) {
+      const c = document.getElementById("compBarCanvas");
+      if (!c || !data?.metrics) return;
+      const gCtx = c.getContext("2d");
+      const w = c.width;
+      const h = c.height;
+      gCtx.clearRect(0, 0, w, h);
+
+      const keysToPlot = [
+        "possession_pct",
+        "pass_accuracy_pct",
+        "pitch_control_pct",
+        "pressing_intensity_pct",
+        "xg",
+        "fast_transitions",
+      ];
+      const items = data.metrics.filter(m => keysToPlot.includes(m.key));
+      if (!items.length) return;
+
+      const padL = 45, padR = 25, padT = 28, padB = 45;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const groupW = plotW / items.length;
+      const barW = Math.min(28, groupW * 0.28);
+
+      // Horizontal baseline
+      gCtx.strokeStyle = "#334155";
+      gCtx.lineWidth = 1;
+      gCtx.beginPath();
+      gCtx.moveTo(padL, padT + plotH);
+      gCtx.lineTo(w - padR, padT + plotH);
+      gCtx.stroke();
+
+      items.forEach((m, idx) => {
+        const maxVal = (m.unit === "%") ? 100.0 : Math.max(1.0, m.val_a, m.val_b);
+        const hA = (Math.min(maxVal, Math.max(0, m.val_a)) / maxVal) * plotH;
+        const hB = (Math.min(maxVal, Math.max(0, m.val_b)) / maxVal) * plotH;
+
+        const gx = padL + idx * groupW + groupW / 2;
+        const xA = gx - barW - 3;
+        const xB = gx + 3;
+
+        gCtx.fillStyle = "#38bdf8";
+        gCtx.fillRect(xA, padT + plotH - hA, barW, hA);
+
+        gCtx.fillStyle = "#a855f7";
+        gCtx.fillRect(xB, padT + plotH - hB, barW, hB);
+
+        gCtx.fillStyle = "#cbd5e1";
+        gCtx.font = "10px monospace";
+        gCtx.textAlign = "center";
+        gCtx.fillText(String(m.val_a), xA + barW / 2, padT + plotH - hA - 6);
+        gCtx.fillText(String(m.val_b), xB + barW / 2, padT + plotH - hB - 6);
+
+        gCtx.fillStyle = "#94a3b8";
+        gCtx.font = "600 10px sans-serif";
+        const shortLabel = m.label.split("(")[0].trim();
+        gCtx.fillText(shortLabel, gx, padT + plotH + 16);
+      });
+
+      // Legend
+      gCtx.font = "bold 11px sans-serif";
+      gCtx.textAlign = "left";
+      gCtx.fillStyle = "#38bdf8";
+      gCtx.fillText("■ Partida A (Base)", padL, 16);
+      gCtx.fillStyle = "#a855f7";
+      gCtx.fillText("■ Partida B (Alvo)", padL + 140, 16);
     }
 
     function exportPdfReport() {

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from src.analyzer import SSLMatchAnalyzer
+from src.comparator import compare_match_summaries
 
 
 def is_ssl_binary_log(p: Path) -> bool:
@@ -286,6 +287,7 @@ class MatchCache:
             "heatmaps": analyzer.heatmap_analyzer.export_all_heatmaps(),
             "formations": analyzer.formations_analyzer.export_summary(),
             "transitions": analyzer.get_transitions_summary(),
+            "summary": analyzer.get_summary_dict(),
             "frames": web_frames,
         }
 
@@ -330,7 +332,17 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
             self._handle_api_export_pdf(query)
             return
 
-        # 4. Serve Frontend HTML / Static files
+        # 4. API: Export Structured Dataset ZIP (frames.csv, robots.csv, events.csv, summary.json)
+        elif path == "/api/export_dataset":
+            self._handle_api_export_dataset(query)
+            return
+
+        # 5. API: Multi-Match Tactical Comparison
+        elif path == "/api/compare":
+            self._handle_api_compare(query)
+            return
+
+        # 6. Serve Frontend HTML / Static files
         if path == "/" or path == "":
             self.path = "/index.html"
         return super().do_GET()
@@ -414,6 +426,63 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self._send_json({"error": f"Erro ao gerar relatório PDF: {e}"}, status=500)
+
+    def _handle_api_export_dataset(self, query):
+        if "path" not in query:
+            self._send_json({"error": "Parâmetro 'path' obrigatório."}, status=400)
+            return
+
+        raw_path = query["path"][0]
+        root = Path(__file__).resolve().parent.parent.parent
+        log_file = root / raw_path
+
+        if not log_file.exists():
+            self._send_json({"error": f"Arquivo não encontrado: {raw_path}"}, status=404)
+            return
+
+        try:
+            print(f"[*] Exportando dataset estruturado (ZIP) para: {log_file.name}...")
+            analyzer = SSLMatchAnalyzer(division="B")
+            analyzer.analyze_log_file(str(log_file))
+            zip_bytes = analyzer.export_dataset_zip()
+
+            stem_clean = log_file.name.replace(".log.gz", "").replace(".log", "")
+            filename = f"dataset_{stem_clean}.zip"
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(zip_bytes)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(zip_bytes)
+            print(f"[+] Dataset ZIP exportado ({len(zip_bytes)} bytes).")
+        except Exception as e:
+            traceback.print_exc()
+            self._send_json({"error": f"Erro ao exportar dataset: {e}"}, status=500)
+
+    def _handle_api_compare(self, query):
+        if "path_a" not in query or "path_b" not in query:
+            self._send_json({"error": "Parâmetros 'path_a' e 'path_b' são obrigatórios."}, status=400)
+            return
+
+        root = Path(__file__).resolve().parent.parent.parent
+        log_a = root / query["path_a"][0]
+        log_b = root / query["path_b"][0]
+        team_focus = query.get("team", ["yellow"])[0]
+
+        try:
+            data_a = cache.get_or_parse(str(log_a))
+            data_b = cache.get_or_parse(str(log_b))
+            comparison = compare_match_summaries(
+                data_a["summary"],
+                data_b["summary"],
+                team_focus=team_focus,
+            )
+            self._send_json(comparison)
+        except Exception as e:
+            traceback.print_exc()
+            self._send_json({"error": f"Erro ao comparar partidas: {e}"}, status=500)
 
     def _send_json(self, data_obj, status: int = 200):
         payload = json.dumps(data_obj).encode("utf-8")
