@@ -154,6 +154,19 @@ class MatchCache:
                     }
                 )
 
+        # 4. Tactical Transitions & High-Press Recoveries
+        for tr in analyzer.transition_analyzer.events:
+            label = "Transição Rápida" if tr.event_type == "fast_transition" else "Pressão Pós-Perda"
+            events_feed.append(
+                {
+                    "type": "transition",
+                    "subtype": tr.event_type,
+                    "t": round(tr.timestamp, 2),
+                    "team": tr.team,
+                    "desc": f"{label} ({tr.distance_progressed_m:.1f}m em {tr.duration_sec:.1f}s)",
+                }
+            )
+
         events_feed.sort(key=lambda e: e["t"])
 
         # Player Robot Profiles
@@ -226,6 +239,8 @@ class MatchCache:
             ],
         }
 
+        avg_pc_y, avg_pc_b = analyzer.get_pitch_control_averages()
+
         result = {
             "metadata": {
                 "yellow_name": analyzer.yellow_team_name,
@@ -262,11 +277,15 @@ class MatchCache:
                 "dist_b": round(analyzer.kinematics_analyzer.blue_stats.total_team_distance_m, 1),
                 "max_spd_y": round(analyzer.kinematics_analyzer.yellow_stats.max_team_speed_ms, 2),
                 "max_spd_b": round(analyzer.kinematics_analyzer.blue_stats.max_team_speed_ms, 2),
+                "pitch_ctrl_y": round(avg_pc_y, 1),
+                "pitch_ctrl_b": round(avg_pc_b, 1),
             },
             "events": events_feed,
             "profiles": {"yellow": y_profiles, "blue": b_profiles},
             "pass_network": {"yellow": y_pass_network, "blue": b_pass_network},
             "heatmaps": analyzer.heatmap_analyzer.export_all_heatmaps(),
+            "formations": analyzer.formations_analyzer.export_summary(),
+            "transitions": analyzer.get_transitions_summary(),
             "frames": web_frames,
         }
 
@@ -285,6 +304,12 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
         static_dir = str(Path(__file__).resolve().parent / "static")
         super().__init__(*args, directory=static_dir, **kwargs)
 
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        super().end_headers()
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
@@ -300,7 +325,12 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
             self._handle_api_match_data(query)
             return
 
-        # 3. Serve Frontend HTML / Static files
+        # 3. API: Export Executive PDF Tactical Report
+        elif path == "/api/export_pdf":
+            self._handle_api_export_pdf(query)
+            return
+
+        # 4. Serve Frontend HTML / Static files
         if path == "/" or path == "":
             self.path = "/index.html"
         return super().do_GET()
@@ -346,6 +376,44 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
         except Exception as e:
             traceback.print_exc()
             self._send_json({"error": f"Erro ao processar partida: {e}"}, status=500)
+
+    def _handle_api_export_pdf(self, query):
+        if "path" not in query:
+            self._send_json({"error": "Parâmetro 'path' obrigatório."}, status=400)
+            return
+
+        raw_path = query["path"][0]
+        root = Path(__file__).resolve().parent.parent.parent
+        log_file = root / raw_path
+
+        if not log_file.exists():
+            self._send_json({"error": f"Arquivo não encontrado: {raw_path}"}, status=404)
+            return
+
+        try:
+            print(f"[*] Gerando relatório executivo PDF para: {log_file.name}...")
+            analyzer = SSLMatchAnalyzer(division="B")
+            analyzer.analyze_log_file(str(log_file))
+
+            import io
+            buf = io.BytesIO()
+            analyzer.generate_pdf_report(buf)
+            pdf_bytes = buf.getvalue()
+
+            stem_clean = log_file.name.replace(".log.gz", "").replace(".log", "")
+            filename = f"relatorio_tatico_{stem_clean}.pdf"
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(pdf_bytes)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(pdf_bytes)
+            print(f"[+] Relatório PDF gerado com sucesso ({len(pdf_bytes)} bytes).")
+        except Exception as e:
+            traceback.print_exc()
+            self._send_json({"error": f"Erro ao gerar relatório PDF: {e}"}, status=500)
 
     def _send_json(self, data_obj, status: int = 200):
         payload = json.dumps(data_obj).encode("utf-8")

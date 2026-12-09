@@ -39,6 +39,13 @@ class TestWebBackend(unittest.TestCase):
         self.assertIn("events", data)
         self.assertGreater(len(data["events"]), 0)
 
+        # 5. Transitions & Pitch Control KPI checks
+        self.assertIn("pitch_ctrl_y", kpis)
+        self.assertIn("pitch_ctrl_b", kpis)
+        self.assertIn("transitions", data)
+        self.assertIn("yellow", data["transitions"])
+        self.assertIn("blue", data["transitions"])
+
 
 if __name__ == "__main__":
     unittest.main()
