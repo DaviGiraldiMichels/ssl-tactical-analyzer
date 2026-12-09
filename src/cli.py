@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from src.analyzer import SSLMatchAnalyzer
+from src.comparator import compare_match_summaries, format_comparison_table
 
 
 def main():
@@ -42,6 +43,24 @@ def main():
         default=None,
         help="Índice opcional do snapshot para renderizar imagem PNG do campo 2D",
     )
+    parser.add_argument(
+        "--export-dataset",
+        nargs="?",
+        const="AUTO",
+        default=None,
+        help="Exporta dataset estruturado (frames.csv, robots.csv, events.csv, summary.json). Opcionalmente informe o diretório.",
+    )
+    parser.add_argument(
+        "--compare",
+        default=None,
+        help="Caminho de uma segunda partida (.log/.log.gz) para comparação tática lado a lado",
+    )
+    parser.add_argument(
+        "--compare-team",
+        default="yellow",
+        choices=["yellow", "blue"],
+        help="Equipe em foco na comparação multi-partidas (yellow ou blue)",
+    )
 
     args = parser.parse_args()
 
@@ -66,6 +85,33 @@ def main():
     print(summary_text)
     print(f"\n[+] Relatório HTML interativo salvo em: {html_report_path}")
     print(f"[+] Relatório executivo em PDF salvo em: {pdf_report_path}")
+
+    # Export structured dataset if requested
+    if args.export_dataset is not None:
+        stem = log_path.name.replace(".log.gz", "").replace(".log", "")
+        ds_dir = (
+            Path("data/processed") / stem
+            if args.export_dataset == "AUTO"
+            else Path(args.export_dataset)
+        )
+        ds_info = analyzer.export_structured_dataset(str(ds_dir))
+        print(f"[+] Dataset estruturado ({ds_info['total_frames']} quadros) salvo em: {ds_info['output_dir']}")
+
+    # Compare against second match if requested
+    if args.compare is not None:
+        comp_path = Path(args.compare)
+        if not comp_path.exists():
+            print(f"Erro: Partida de comparação não encontrada em '{comp_path}'", file=sys.stderr)
+            sys.exit(1)
+        print(f"\n[*] Processando partida de comparação: {comp_path}...")
+        analyzer_b = SSLMatchAnalyzer(division=args.division.upper())
+        analyzer_b.analyze_log_file(str(comp_path))
+        comparison = compare_match_summaries(
+            analyzer.get_summary_dict(),
+            analyzer_b.get_summary_dict(),
+            team_focus=args.compare_team,
+        )
+        print("\n" + format_comparison_table(comparison))
 
     # Export keyframe if requested or if snapshots exist
     if args.save_pitch_frame is not None:

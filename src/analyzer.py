@@ -295,6 +295,21 @@ class SSLMatchAnalyzer:
         )
         return pdf_gen.generate_pdf(output_pdf_target)
 
+    def get_summary_dict(self) -> dict:
+        """Returns a complete, JSON-serializable KPI summary dictionary for this match."""
+        from src.dataset_exporter import build_match_summary_dict
+        return build_match_summary_dict(self)
+
+    def export_structured_dataset(self, output_dir: str) -> dict:
+        """Exports synchronized frames, robot trajectories, events, and summary JSON to disk."""
+        from src.dataset_exporter import StructuredDatasetExporter
+        return StructuredDatasetExporter.export_to_directory(self, output_dir)
+
+    def export_dataset_zip(self) -> bytes:
+        """Exports the structured dataset (CSV/JSON) as an in-memory ZIP archive."""
+        from src.dataset_exporter import StructuredDatasetExporter
+        return StructuredDatasetExporter.export_to_zip_bytes(self)
+
     def export_keyframe_pitch(self, frame_index: int, output_png_path: str):
         """Renders and saves a specific snapshot frame onto the 2D pitch."""
         if 0 <= frame_index < len(self.snapshots):
