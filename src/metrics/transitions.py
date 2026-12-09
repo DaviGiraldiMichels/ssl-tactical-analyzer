@@ -202,14 +202,6 @@ class TransitionAnalyzer:
                     "start_y": by,
                     "triggered": False,
                 }
-            elif self._last_clear_team is None and self._active_gain is None:
-                self._active_gain = {
-                    "team": possession_team,
-                    "start_time": t,
-                    "start_x": bx,
-                    "start_y": by,
-                    "triggered": False,
-                }
 
             self._last_clear_team = possession_team
 

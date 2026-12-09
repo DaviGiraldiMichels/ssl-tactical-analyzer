@@ -131,13 +131,15 @@ class SSLMatchAnalyzer:
         prev_b_shots = len(self.xg_analyzer.blue_stats.shots)
         self.xg_analyzer.process_snapshot(snapshot)
 
-        # Notify DefenseAnalyzer if a new shot occurred
+        # Notify DefenseAnalyzer if a new shot occurred (and avoid double-counting shot as pass)
         if len(self.xg_analyzer.yellow_stats.shots) > prev_y_shots:
             shot = self.xg_analyzer.yellow_stats.shots[-1]
             self.defense_analyzer.register_incoming_shot("yellow", shot.xg, shot.timestamp)
+            self.pass_analyzer.cancel_active_pass(shot.timestamp)
         elif len(self.xg_analyzer.blue_stats.shots) > prev_b_shots:
             shot = self.xg_analyzer.blue_stats.shots[-1]
             self.defense_analyzer.register_incoming_shot("blue", shot.xg, shot.timestamp)
+            self.pass_analyzer.cancel_active_pass(shot.timestamp)
 
         # 3. Defensive Actions & Tactical Transitions / Pressing
         current_team, current_bot = self.possession_analyzer.evaluate_frame(snapshot)
