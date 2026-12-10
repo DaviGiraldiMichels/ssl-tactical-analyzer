@@ -7,15 +7,18 @@ import gzip
 import json
 import mimetypes
 import os
+import threading
+import time
 import traceback
 import urllib.parse
 from datetime import datetime
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, List, Optional
 
 from src.analyzer import SSLMatchAnalyzer
 from src.comparator import compare_match_summaries
+from src.recorder import SSLNetworkRecorder
 
 
 def is_ssl_binary_log(p: Path) -> bool:
@@ -299,6 +302,120 @@ class MatchCache:
 cache = MatchCache()
 
 
+class RecorderManager:
+    """Thread-safe controller for starting/stopping live SSL UDP recordings from the Web API."""
+
+    def __init__(self, base_dir: Optional[Path] = None):
+        self.root = base_dir or Path(__file__).resolve().parent.parent.parent
+        self._lock = threading.Lock()
+        self._recorder: Optional[SSLNetworkRecorder] = None
+        self._thread: Optional[threading.Thread] = None
+        self._current_rel_path: str = ""
+        self._current_filename: str = ""
+
+    def start(
+        self,
+        filename: str = "",
+        vision_ip: str = "224.5.23.2",
+        vision_port: int = 10006,
+        referee_ip: str = "224.5.23.1",
+        referee_port: int = 10003,
+        interface_ip: str = "0.0.0.0",
+    ) -> dict:
+        with self._lock:
+            if self._recorder is not None and self._recorder._running:
+                raise RuntimeError("Já existe uma gravação em andamento.")
+
+            clean_name = Path(filename.strip()).name if filename and filename.strip() else ""
+            if not clean_name:
+                clean_name = f"partida_{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}.log.gz"
+            if not (clean_name.endswith(".log.gz") or clean_name.endswith(".log")):
+                clean_name += ".log.gz"
+
+            target_dir = self.root / "data" / "raw"
+            target_dir.mkdir(parents=True, exist_ok=True)
+            target_file = target_dir / clean_name
+
+            recorder = SSLNetworkRecorder(
+                output_file_path=str(target_file),
+                vision_ip=vision_ip,
+                vision_port=int(vision_port),
+                referee_ip=referee_ip,
+                referee_port=int(referee_port),
+                network_interface_ip=interface_ip,
+            )
+
+            thread = threading.Thread(target=recorder.start_recording, daemon=True)
+            self._recorder = recorder
+            self._thread = thread
+            self._current_filename = clean_name
+            self._current_rel_path = str(target_file.relative_to(self.root))
+            thread.start()
+
+        # Wait briefly to verify socket binding succeeded
+        time.sleep(0.15)
+        st = self.status()
+        if st.get("error"):
+            raise RuntimeError(f"Falha ao iniciar captura UDP: {st['error']}")
+        return st
+
+    def stop(self) -> dict:
+        with self._lock:
+            recorder = self._recorder
+            thread = self._thread
+            rel_path = self._current_rel_path
+            filename = self._current_filename
+
+        if recorder is None:
+            return {"stopped": False, "message": "Nenhuma gravação ativa."}
+
+        recorder.stop_recording()
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=3.0)
+
+        st = recorder.get_status()
+        file_obj = Path(st["output_path"])
+        size_bytes = file_obj.stat().st_size if file_obj.exists() else 0
+
+        return {
+            "stopped": True,
+            "name": filename,
+            "path": rel_path,
+            "size_bytes": size_bytes,
+            "elapsed_sec": st["elapsed_sec"],
+            "vision_packets": st["vision_packets"],
+            "referee_packets": st["referee_packets"],
+            "error": st["error"],
+        }
+
+    def status(self) -> dict:
+        with self._lock:
+            recorder = self._recorder
+            rel_path = self._current_rel_path
+            filename = self._current_filename
+
+        if recorder is None:
+            return {
+                "is_recording": False,
+                "name": "",
+                "path": "",
+                "elapsed_sec": 0.0,
+                "vision_packets": 0,
+                "referee_packets": 0,
+                "vision_fps": 0.0,
+                "kb_written": 0.0,
+                "error": None,
+            }
+
+        st = recorder.get_status()
+        st["name"] = filename
+        st["path"] = rel_path
+        return st
+
+
+recorder_manager = RecorderManager()
+
+
 class SSLWebHandler(SimpleHTTPRequestHandler):
     """Custom request handler for the SSL Tactical Web Dashboard."""
 
@@ -342,10 +459,58 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
             self._handle_api_compare(query)
             return
 
-        # 6. Serve Frontend HTML / Static files
+        # 6. API: Live Recorder Status
+        elif path == "/api/record/status":
+            self._send_json(recorder_manager.status())
+            return
+
+        # 7. Serve Frontend HTML / Static files
         if path == "/" or path == "":
             self.path = "/index.html"
         return super().do_GET()
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+
+        if path == "/api/record/start":
+            self._handle_api_record_start()
+            return
+        elif path == "/api/record/stop":
+            self._handle_api_record_stop()
+            return
+
+        self._send_json({"error": "Endpoint POST não encontrado."}, status=404)
+
+    def _read_json_body(self) -> dict:
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length).decode("utf-8")
+        return json.loads(raw) if raw.strip() else {}
+
+    def _handle_api_record_start(self):
+        try:
+            body = self._read_json_body()
+            status = recorder_manager.start(
+                filename=str(body.get("filename", "")),
+                vision_ip=str(body.get("vision_ip", "224.5.23.2")),
+                vision_port=int(body.get("vision_port", 10006)),
+                referee_ip=str(body.get("referee_ip", "224.5.23.1")),
+                referee_port=int(body.get("referee_port", 10003)),
+                interface_ip=str(body.get("interface_ip", "0.0.0.0")),
+            )
+            self._send_json(status)
+        except Exception as e:
+            self._send_json({"error": str(e)}, status=400)
+
+    def _handle_api_record_stop(self):
+        try:
+            result = recorder_manager.stop()
+            self._send_json(result)
+        except Exception as e:
+            traceback.print_exc()
+            self._send_json({"error": f"Erro ao encerrar gravação: {e}"}, status=500)
 
     def _handle_api_matches(self):
         root = Path(__file__).resolve().parent.parent.parent
@@ -496,7 +661,7 @@ class SSLWebHandler(SimpleHTTPRequestHandler):
 
 def run_web_dashboard(port: int = 8080):
     server_address = ("0.0.0.0", port)
-    httpd = HTTPServer(server_address, SSLWebHandler)
+    httpd = ThreadingHTTPServer(server_address, SSLWebHandler)
     print("=" * 65)
     print("      DASHBOARD WEB E PLAYER 2D INTERATIVO - ROBOCUP SSL")
     print("=" * 65)

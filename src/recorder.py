@@ -53,6 +53,29 @@ class SSLNetworkRecorder:
         self.referee_packet_count = 0
         self.bytes_written = 0
         self.start_time: float = 0.0
+        self.last_error: Optional[str] = None
+        self._lock = threading.Lock()
+
+    def stop_recording(self):
+        """Signals the background capture loop to stop and flush the log file."""
+        self._running = False
+
+    def get_status(self) -> dict:
+        """Returns a thread-safe snapshot of current recording telemetry."""
+        with self._lock:
+            elapsed = (time.time() - self.start_time) if (self._running and self.start_time > 0) else 0.0
+            v_fps = self.vision_packet_count / max(0.1, elapsed) if elapsed > 0 else 0.0
+            return {
+                "is_recording": self._running,
+                "output_path": str(self.output_path),
+                "elapsed_sec": round(elapsed, 1),
+                "vision_packets": self.vision_packet_count,
+                "referee_packets": self.referee_packet_count,
+                "vision_fps": round(v_fps, 1),
+                "bytes_written": self.bytes_written,
+                "kb_written": round(self.bytes_written / 1024.0, 1),
+                "error": self.last_error,
+            }
 
     def _create_multicast_socket(self, group_ip: str, port: int) -> socket.socket:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
@@ -92,75 +115,86 @@ class SSLNetworkRecorder:
         print(f"[*] Escutando Árbitro (Game Controller):   {self.referee_ip}:{self.referee_port}")
         print("[*] Pressione Ctrl + C para encerrar e salvar a gravação.\n")
 
-        # Create sockets
-        vision_sock = self._create_multicast_socket(self.vision_ip, self.vision_port)
-        referee_sock = self._create_multicast_socket(self.referee_ip, self.referee_port)
-        self._sockets = [vision_sock, referee_sock]
-
-        self._running = True
-        self.start_time = time.time()
-        last_stat_time = self.start_time
-
-        # Handle SIGINT cleanly if running in main thread
-        original_sigint = None
-        if threading.current_thread() is threading.main_thread():
-            def handle_sigint(signum, frame):
-                print("\n[!] Sinal de interrupção recebido. Finalizando arquivo de log...")
-                self._running = False
-
-            original_sigint = signal.signal(signal.SIGINT, handle_sigint)
-
         try:
-            while self._running:
-                now = time.time()
-                elapsed = now - self.start_time
+            # Create sockets
+            vision_sock = self._create_multicast_socket(self.vision_ip, self.vision_port)
+            referee_sock = self._create_multicast_socket(self.referee_ip, self.referee_port)
+            self._sockets = [vision_sock, referee_sock]
 
-                if duration_sec is not None and elapsed >= duration_sec:
-                    print(f"\n[+] Duração programada atingida ({duration_sec}s). Encerrando...")
-                    break
+            self._running = True
+            self.start_time = time.time()
+            last_stat_time = self.start_time
 
-                # Poll sockets with 0.1s timeout
-                readable, _, _ = select.select(self._sockets, [], [], 0.1)
+            # Handle SIGINT cleanly if running in main thread
+            original_sigint = None
+            if threading.current_thread() is threading.main_thread():
+                def handle_sigint(signum, frame):
+                    print("\n[!] Sinal de interrupção recebido. Finalizando arquivo de log...")
+                    self._running = False
 
-                for sock in readable:
-                    data, _ = sock.recvfrom(self.buffer_size)
-                    curr_ts_ns = time.time_ns()
+                original_sigint = signal.signal(signal.SIGINT, handle_sigint)
 
-                    if sock == vision_sock:
-                        self.writer.write_record(curr_ts_ns, MESSAGE_SSL_VISION_2014, data)
-                        self.vision_packet_count += 1
-                        self.bytes_written += len(data)
-                    elif sock == referee_sock:
-                        self.writer.write_record(curr_ts_ns, MESSAGE_SSL_REFBOX_2013, data)
-                        self.referee_packet_count += 1
-                        self.bytes_written += len(data)
+            try:
+                while self._running:
+                    now = time.time()
+                    elapsed = now - self.start_time
 
-                # Periodic status update on same line
-                if now - last_stat_time >= 0.5:
-                    v_fps = self.vision_packet_count / max(0.1, elapsed)
-                    kb_written = self.bytes_written / 1024.0
-                    sys.stdout.write(
-                        f"\r[Gravando] Tempo: {elapsed:5.1f}s | "
-                        f"Quadros Visão: {self.vision_packet_count} ({v_fps:4.1f} fps) | "
-                        f"Juiz: {self.referee_packet_count} | "
-                        f"Dados: {kb_written:6.1f} KB"
-                    )
-                    sys.stdout.flush()
-                    last_stat_time = now
+                    if duration_sec is not None and elapsed >= duration_sec:
+                        print(f"\n[+] Duração programada atingida ({duration_sec}s). Encerrando...")
+                        break
 
+                    # Poll sockets with 0.1s timeout
+                    readable, _, _ = select.select(self._sockets, [], [], 0.1)
+
+                    for sock in readable:
+                        data, _ = sock.recvfrom(self.buffer_size)
+                        curr_ts_ns = time.time_ns()
+
+                        if sock == vision_sock:
+                            self.writer.write_record(curr_ts_ns, MESSAGE_SSL_VISION_2014, data)
+                            with self._lock:
+                                self.vision_packet_count += 1
+                                self.bytes_written += len(data)
+                        elif sock == referee_sock:
+                            self.writer.write_record(curr_ts_ns, MESSAGE_SSL_REFBOX_2013, data)
+                            with self._lock:
+                                self.referee_packet_count += 1
+                                self.bytes_written += len(data)
+
+                    # Periodic status update on same line
+                    if now - last_stat_time >= 0.5:
+                        v_fps = self.vision_packet_count / max(0.1, elapsed)
+                        kb_written = self.bytes_written / 1024.0
+                        sys.stdout.write(
+                            f"\r[Gravando] Tempo: {elapsed:5.1f}s | "
+                            f"Quadros Visão: {self.vision_packet_count} ({v_fps:4.1f} fps) | "
+                            f"Juiz: {self.referee_packet_count} | "
+                            f"Dados: {kb_written:6.1f} KB"
+                        )
+                        sys.stdout.flush()
+                        last_stat_time = now
+
+            finally:
+                self._running = False
+                if original_sigint is not None:
+                    signal.signal(signal.SIGINT, original_sigint)
+        except Exception as e:
+            self.last_error = str(e)
+            self._running = False
+            print(f"\n[!] Erro no gravador UDP: {e}")
         finally:
-            if original_sigint is not None:
-                signal.signal(signal.SIGINT, original_sigint)
+            self._running = False
             for sock in self._sockets:
                 try:
                     sock.close()
                 except Exception:
                     pass
+            self._sockets = []
 
             if self.writer is not None:
                 self.writer.close()
 
-            total_elapsed = time.time() - self.start_time
+            total_elapsed = (time.time() - self.start_time) if self.start_time > 0 else 0.0
             print("\n" + "=" * 65)
             print("                 GRAVAÇÃO CONCLUÍDA")
             print("=" * 65)
