@@ -232,7 +232,7 @@
       flex: none;
       width: 100%;
       border-right: none;
-      border-bottom: 1px solid var(--border-hairline);
+      border-bottom: none;
       overflow: visible;
       padding: 10px 24px 12px 24px;
       gap: 10px;
@@ -243,6 +243,7 @@
     .main-layout.theater-mode .transport-deck {
       width: 100%;
       max-width: 1440px;
+      margin: 0 auto;
     }
 
     .main-layout.theater-mode .pitch-canvas-wrap {
@@ -259,15 +260,18 @@
     .main-layout.theater-mode .inspector-pane {
       flex: none;
       width: 100%;
+      max-width: 1440px;
+      margin: 0 auto 28px auto;
       height: auto;
       overflow: visible;
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
     }
 
     .main-layout.theater-mode .inspector-body {
       overflow: visible;
-      max-width: 1320px;
+      max-width: none;
       width: 100%;
-      margin: 0 auto;
     }
 
     .main-layout.theater-mode #tab-tactical {
@@ -1658,20 +1662,25 @@
 
     function resizePitchCanvas() {
       const layout = document.getElementById("mainLayout");
-      const wrap = document.querySelector(".pitch-canvas-wrap");
       const isTheater = layout?.classList.contains("theater-mode");
       const dpr = Math.min(2.5, window.devicePixelRatio || 1);
       canvasDpr = dpr;
 
-      const wrapW = wrap && wrap.clientWidth > 100 ? wrap.clientWidth - 12 : (isTheater ? 1380 : 780);
+      const stageEl = document.querySelector(".player-stage");
+      const pitchFrameEl = document.getElementById("pitchContainer");
+      const transportEl = document.querySelector(".transport-deck");
+      const inspectorEl = document.querySelector(".inspector-pane");
+
+      const availStageW = stageEl && stageEl.clientWidth > 100
+        ? stageEl.clientWidth - (isTheater ? 64 : 52)
+        : (isTheater ? 1380 : 780);
       const aspect = (fieldLength + 0.9) / (fieldWidth + 0.7);
 
       let targetW, targetH;
       if (isTheater) {
         // Reserve ~238px for Header (54) + HUD (30) + Transport/Layer chips (94) + paddings (60)
-        // No artificial low cap so Theater Mode expands substantially while keeping all controls visible
         const maxTheaterH = Math.max(320, window.innerHeight - 238);
-        targetW = Math.min(wrapW, 1400);
+        targetW = Math.min(availStageW, 1400);
         targetH = targetW / aspect;
         if (targetH > maxTheaterH) {
           targetH = maxTheaterH;
@@ -1679,7 +1688,7 @@
         }
       } else {
         const maxNormalH = Math.max(280, Math.min(480, window.innerHeight - 245));
-        targetW = Math.min(wrapW, 800);
+        targetW = Math.min(availStageW, 800);
         targetH = targetW / aspect;
         if (targetH > maxNormalH) {
           targetH = maxNormalH;
@@ -1689,6 +1698,18 @@
 
       canvasCssWidth = Math.max(320, Math.round(targetW));
       canvasCssHeight = Math.max(220, Math.round(targetH));
+
+      // Keep Pitch Frame, Transport Deck, and Statistics Inspector flush at the exact same width in Theater Mode
+      if (isTheater) {
+        const unifiedW = Math.min(availStageW + 12, Math.max(canvasCssWidth + 14, 760));
+        if (pitchFrameEl) pitchFrameEl.style.width = unifiedW + "px";
+        if (transportEl) transportEl.style.width = unifiedW + "px";
+        if (inspectorEl) inspectorEl.style.width = unifiedW + "px";
+      } else {
+        if (pitchFrameEl) pitchFrameEl.style.width = "";
+        if (transportEl) transportEl.style.width = "";
+        if (inspectorEl) inspectorEl.style.width = "";
+      }
 
       canvas.style.width = canvasCssWidth + "px";
       canvas.style.height = canvasCssHeight + "px";
