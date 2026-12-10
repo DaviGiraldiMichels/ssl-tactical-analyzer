@@ -234,13 +234,26 @@
       border-right: none;
       border-bottom: 1px solid var(--border-hairline);
       overflow: visible;
-      padding: 12px 24px 16px 24px;
+      padding: 10px 24px 12px 24px;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .main-layout.theater-mode .pitch-frame,
+    .main-layout.theater-mode .transport-deck {
+      width: 100%;
+      max-width: 1440px;
+    }
+
+    .main-layout.theater-mode .pitch-canvas-wrap {
+      background: #080a0d;
+      padding: 6px;
     }
 
     .main-layout.theater-mode #pitchCanvas {
-      width: 100%;
-      max-height: calc(100vh - 195px);
-      object-fit: contain;
+      width: auto;
+      height: auto;
+      max-width: 100%;
     }
 
     .main-layout.theater-mode .inspector-pane {
@@ -1630,25 +1643,83 @@
     let penaltyWidth = 3.6;
     let centerRadius = 1.0;
 
-    let MARGIN_X = 48;
-    let MARGIN_Y = 34;
+    let MARGIN_X = 36;
+    let MARGIN_Y = 26;
     let scale = 1.0;
+    let canvasCssWidth = 800;
+    let canvasCssHeight = 530;
+    let canvasDpr = 1.0;
 
     function recalculateScale() {
-      const availWidth = canvas.width - MARGIN_X * 2;
-      const availHeight = canvas.height - MARGIN_Y * 2;
+      const availWidth = canvasCssWidth - MARGIN_X * 2;
+      const availHeight = canvasCssHeight - MARGIN_Y * 2;
       scale = Math.min(availWidth / fieldLength, availHeight / fieldWidth);
     }
 
-    function toCanvasX(x) { return canvas.width / 2 + x * scale; }
-    function toCanvasY(y) { return canvas.height / 2 - y * scale; }
+    function resizePitchCanvas() {
+      const layout = document.getElementById("mainLayout");
+      const wrap = document.querySelector(".pitch-canvas-wrap");
+      const isTheater = layout?.classList.contains("theater-mode");
+      const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      canvasDpr = dpr;
+
+      const wrapW = wrap && wrap.clientWidth > 100 ? wrap.clientWidth - 12 : (isTheater ? 1380 : 780);
+      const aspect = (fieldLength + 0.9) / (fieldWidth + 0.7);
+
+      let targetW, targetH;
+      if (isTheater) {
+        // Reserve ~238px for Header (54) + HUD (30) + Transport/Layer chips (94) + paddings (60)
+        // No artificial low cap so Theater Mode expands substantially while keeping all controls visible
+        const maxTheaterH = Math.max(320, window.innerHeight - 238);
+        targetW = Math.min(wrapW, 1400);
+        targetH = targetW / aspect;
+        if (targetH > maxTheaterH) {
+          targetH = maxTheaterH;
+          targetW = targetH * aspect;
+        }
+      } else {
+        const maxNormalH = Math.max(280, Math.min(480, window.innerHeight - 245));
+        targetW = Math.min(wrapW, 800);
+        targetH = targetW / aspect;
+        if (targetH > maxNormalH) {
+          targetH = maxNormalH;
+          targetW = targetH * aspect;
+        }
+      }
+
+      canvasCssWidth = Math.max(320, Math.round(targetW));
+      canvasCssHeight = Math.max(220, Math.round(targetH));
+
+      canvas.style.width = canvasCssWidth + "px";
+      canvas.style.height = canvasCssHeight + "px";
+      canvas.width = Math.round(canvasCssWidth * dpr);
+      canvas.height = Math.round(canvasCssHeight * dpr);
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      recalculateScale();
+    }
+
+    function toCanvasX(x) { return canvasCssWidth / 2 + x * scale; }
+    function toCanvasY(y) { return canvasCssHeight / 2 - y * scale; }
 
     // Initialize
     window.addEventListener("DOMContentLoaded", () => {
-      recalculateScale();
+      resizePitchCanvas();
       refreshMatchList();
       drawEmptyPitch();
       pollRecorderStatus();
+    });
+
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (document.getElementById("comparatorLayout").style.display === "flex") return;
+        resizePitchCanvas();
+        const idx = Math.floor(currentFrameIdx);
+        if (frames.length && frames[idx]) drawFrame(idx);
+        else drawEmptyPitch();
+      }, 100);
     });
 
     // ==========================================
@@ -1822,22 +1893,16 @@
       const isTheater = layout.classList.toggle("theater-mode");
       if (btn) btn.classList.toggle("active", isTheater);
 
-      // Update backing canvas resolution for razor-sharp wide rendering
-      if (isTheater) {
-        canvas.width = 1280;
-        canvas.height = 680;
-      } else {
-        canvas.width = 800;
-        canvas.height = 530;
-      }
-
-      recalculateScale();
-      const idx = Math.floor(currentFrameIdx);
-      if (frames.length && frames[idx]) {
-        drawFrame(idx);
-      } else {
-        drawEmptyPitch();
-      }
+      // Wait 1 frame for flexbox layout width to settle before HiDPI canvas sizing
+      requestAnimationFrame(() => {
+        resizePitchCanvas();
+        const idx = Math.floor(currentFrameIdx);
+        if (frames.length && frames[idx]) {
+          drawFrame(idx);
+        } else {
+          drawEmptyPitch();
+        }
+      });
     }
 
     function onLayerChipChange(checkbox) {
@@ -2107,7 +2172,7 @@
           document.getElementById("divisionDetail").textContent = `Divisão B (${fieldLength.toFixed(0)}×${fieldWidth.toFixed(0)}m)`;
         }
 
-        recalculateScale();
+        resizePitchCanvas();
 
         const slider = document.getElementById("timeSlider");
         slider.max = Math.max(0, frames.length - 1);
@@ -2365,8 +2430,9 @@
     // 2D Pitch & Tactical Overlays
     // ==========================================
     function drawEmptyPitch() {
+      ctx.setTransform(canvasDpr, 0, 0, canvasDpr, 0, 0);
       ctx.fillStyle = "#0e3820";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, canvasCssWidth, canvasCssHeight);
 
       const left = toCanvasX(-fieldLength / 2);
       const right = toCanvasX(fieldLength / 2);
