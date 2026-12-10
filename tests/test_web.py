@@ -1,7 +1,11 @@
+import socket
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
-from src.web.server import MatchCache
+from src.parser.binary_reader import SSLLogReader
+from src.web.server import MatchCache, RecorderManager
 
 
 class TestWebBackend(unittest.TestCase):
@@ -47,6 +51,42 @@ class TestWebBackend(unittest.TestCase):
         self.assertIn("blue", data["transitions"])
         self.assertIn("summary", data)
         self.assertIn("yellow", data["summary"])
+
+    def test_recorder_manager_start_status_stop(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            mgr = RecorderManager(base_dir=Path(tmpdir))
+            st_init = mgr.status()
+            self.assertFalse(st_init["is_recording"])
+
+            st_start = mgr.start(
+                filename="web_test_match",
+                vision_ip="127.0.0.1",
+                vision_port=19223,
+                referee_ip="127.0.0.1",
+                referee_port=19224,
+            )
+            self.assertTrue(st_start["is_recording"])
+            self.assertEqual(st_start["name"], "web_test_match.log.gz")
+
+            # Send 1 UDP vision packet
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.sendto(b"web_recorder_payload", ("127.0.0.1", 19223))
+            sock.close()
+            time.sleep(0.25)
+
+            st_mid = mgr.status()
+            self.assertTrue(st_mid["is_recording"])
+            self.assertGreaterEqual(st_mid["vision_packets"], 1)
+
+            stop_res = mgr.stop()
+            self.assertTrue(stop_res["stopped"])
+            self.assertGreaterEqual(stop_res["vision_packets"], 1)
+
+            saved_file = Path(tmpdir) / stop_res["path"]
+            self.assertTrue(saved_file.exists())
+            records = list(SSLLogReader(str(saved_file)).read_records())
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0].payload, b"web_recorder_payload")
 
 
 if __name__ == "__main__":

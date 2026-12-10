@@ -932,6 +932,149 @@
     .delta-regressed { color: #f87171; font-family: var(--font-mono); font-weight: 700; }
     .delta-neutral { color: var(--text-muted); font-family: var(--font-mono); }
 
+    /* Live Recorder Button & Modal */
+    .btn-rec {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    .btn-rec:hover {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: #ef4444;
+      color: #fecaca;
+    }
+    .btn-rec.is-recording {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: #ef4444;
+      color: #ffffff;
+      font-family: var(--font-mono);
+    }
+    .rec-dot-ui {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      flex-shrink: 0;
+    }
+    .btn-rec.is-recording .rec-dot-ui {
+      animation: recPulse 1s infinite ease-in-out;
+    }
+    @keyframes recPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.8); }
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 8, 11, 0.78);
+      backdrop-filter: blur(3px);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .modal-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      width: 100%;
+      max-width: 520px;
+      overflow: hidden;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+    }
+    .modal-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-hairline);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-header h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .modal-body {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .form-field label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    .form-field input, .form-field select {
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 5px;
+      padding: 6px 9px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      outline: none;
+      max-width: none;
+    }
+    .form-field input:focus {
+      border-color: var(--ssl-blue);
+    }
+    .rec-telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--border-hairline);
+      border-radius: 6px;
+      background: var(--bg-canvas);
+    }
+    .rec-metric {
+      padding: 10px 8px;
+      text-align: center;
+      border-right: 1px solid var(--border-hairline);
+    }
+    .rec-metric:last-child { border-right: none; }
+    .rec-metric-val {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+    .rec-metric-lbl {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .modal-footer {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-elevated);
+    }
+
     @media (max-width: 1040px) {
       body { height: auto; overflow-y: auto; }
       .main-layout { flex-direction: column; height: auto; overflow: visible; }
@@ -971,6 +1114,10 @@
       </select>
       <button class="btn btn-icon" onclick="refreshMatchList()" title="Atualizar lista de partidas">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+      <button id="recordHeaderBtn" class="btn btn-rec" onclick="openRecorderModal()" title="Gravar partida ao vivo via UDP (SSL-Vision / grSim)">
+        <span class="rec-dot-ui"></span>
+        <span id="recordHeaderLabel">Gravar</span>
       </button>
       <span class="divider-v"></span>
       <button class="btn" onclick="exportDatasetZip()" title="Baixar frames.csv, robots.csv, events.csv e summary.json">
@@ -1322,6 +1469,86 @@
     </div>
   </div>
 
+  <!-- Live UDP Recorder Modal -->
+  <div class="modal-backdrop" id="recorderModal" onclick="if(event.target===this) closeRecorderModal()">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="recModalTitle">
+      <div class="modal-header">
+        <h3 id="recModalTitle">
+          <span class="rec-dot-ui"></span>
+          Gravador ao Vivo (SSL-Vision / grSim)
+        </h3>
+        <button class="btn btn-icon" onclick="closeRecorderModal()" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="recPreset">Perfil de Rede UDP</label>
+            <select id="recPreset" onchange="applyRecorderPreset()">
+              <option value="ssl_vision">SSL-Vision Oficial (10006)</option>
+              <option value="grsim">Simulador grSim (10020)</option>
+              <option value="custom">Personalizado</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="recFilename">Nome do Arquivo (Opcional)</label>
+            <input type="text" id="recFilename" placeholder="Auto: partida_data_hora.log.gz">
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-field">
+            <label for="recVisionIp">Visão Multicast IP</label>
+            <input type="text" id="recVisionIp" value="224.5.23.2">
+          </div>
+          <div class="form-field">
+            <label for="recVisionPort">Visão Porta UDP</label>
+            <input type="number" id="recVisionPort" value="10006" min="1" max="65535">
+          </div>
+          <div class="form-field">
+            <label for="recRefIp">RefBox Multicast IP</label>
+            <input type="text" id="recRefIp" value="224.5.23.1">
+          </div>
+          <div class="form-field">
+            <label for="recRefPort">RefBox Porta UDP</label>
+            <input type="number" id="recRefPort" value="10003" min="1" max="65535">
+          </div>
+        </div>
+
+        <div class="rec-telemetry-grid">
+          <div class="rec-metric">
+            <div class="rec-metric-val" id="recElapsedVal">0.0s</div>
+            <div class="rec-metric-lbl">Tempo</div>
+          </div>
+          <div class="rec-metric">
+            <div class="rec-metric-val" id="recVisionVal">0</div>
+            <div class="rec-metric-lbl">Visão (<span id="recFpsVal">0</span> fps)</div>
+          </div>
+          <div class="rec-metric">
+            <div class="rec-metric-val" id="recRefVal">0</div>
+            <div class="rec-metric-lbl">RefBox</div>
+          </div>
+          <div class="rec-metric">
+            <div class="rec-metric-val" id="recKbVal">0.0 KB</div>
+            <div class="rec-metric-lbl">Capturado</div>
+          </div>
+        </div>
+
+        <div id="recFeedback" style="font-size: 12px; color: var(--text-secondary); min-height: 18px;">
+          Os arquivos gravados são salvos automaticamente em <code>data/raw/</code>.
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-muted);" id="recStatusLabel">PRONTO</span>
+        <div style="display: flex; gap: 8px;">
+          <button id="recStartBtn" class="btn btn-accent" onclick="startWebRecording()">Iniciar Gravação</button>
+          <button id="recStopBtn" class="btn btn-rec" onclick="stopWebRecording()" style="display:none;">Parar e Salvar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     // App State
     let currentMatchData = null;
@@ -1364,7 +1591,153 @@
       recalculateScale();
       refreshMatchList();
       drawEmptyPitch();
+      pollRecorderStatus();
     });
+
+    // ==========================================
+    // Live UDP Match Recorder Controls
+    // ==========================================
+    let recorderPollTimer = null;
+
+    function openRecorderModal() {
+      document.getElementById("recorderModal").classList.add("open");
+      pollRecorderStatus();
+    }
+
+    function closeRecorderModal() {
+      document.getElementById("recorderModal").classList.remove("open");
+    }
+
+    function applyRecorderPreset() {
+      const preset = document.getElementById("recPreset").value;
+      const vIp = document.getElementById("recVisionIp");
+      const vPort = document.getElementById("recVisionPort");
+      const rIp = document.getElementById("recRefIp");
+      const rPort = document.getElementById("recRefPort");
+
+      if (preset === "ssl_vision") {
+        vIp.value = "224.5.23.2"; vPort.value = "10006";
+        rIp.value = "224.5.23.1"; rPort.value = "10003";
+      } else if (preset === "grsim") {
+        vIp.value = "224.5.23.2"; vPort.value = "10020";
+        rIp.value = "224.5.23.1"; rPort.value = "10003";
+      }
+    }
+
+    function updateRecorderUIState(st) {
+      const hdrBtn = document.getElementById("recordHeaderBtn");
+      const hdrLbl = document.getElementById("recordHeaderLabel");
+      const startBtn = document.getElementById("recStartBtn");
+      const stopBtn = document.getElementById("recStopBtn");
+      const statusLbl = document.getElementById("recStatusLabel");
+
+      document.getElementById("recElapsedVal").textContent = (st.elapsed_sec || 0).toFixed(1) + "s";
+      document.getElementById("recVisionVal").textContent = st.vision_packets || 0;
+      document.getElementById("recFpsVal").textContent = (st.vision_fps || 0).toFixed(0);
+      document.getElementById("recRefVal").textContent = st.referee_packets || 0;
+      document.getElementById("recKbVal").textContent = (st.kb_written || 0).toFixed(1) + " KB";
+
+      if (st.is_recording) {
+        hdrBtn.classList.add("is-recording");
+        hdrLbl.textContent = `REC ${(st.elapsed_sec || 0).toFixed(0)}s · ${(st.vision_fps || 0).toFixed(0)}fps`;
+        startBtn.style.display = "none";
+        stopBtn.style.display = "inline-flex";
+        statusLbl.textContent = `GRAVANDO: ${st.name || "partida"}`;
+        statusLbl.style.color = "#f87171";
+
+        if (!recorderPollTimer) {
+          recorderPollTimer = setInterval(pollRecorderStatus, 450);
+        }
+      } else {
+        hdrBtn.classList.remove("is-recording");
+        hdrLbl.textContent = "Gravar";
+        startBtn.style.display = "inline-flex";
+        stopBtn.style.display = "none";
+        statusLbl.textContent = "PRONTO";
+        statusLbl.style.color = "var(--text-muted)";
+
+        if (recorderPollTimer) {
+          clearInterval(recorderPollTimer);
+          recorderPollTimer = null;
+        }
+      }
+    }
+
+    async function pollRecorderStatus() {
+      try {
+        const res = await fetch("/api/record/status");
+        if (!res.ok) return;
+        const st = await res.json();
+        updateRecorderUIState(st);
+      } catch (err) {
+        console.error("Erro ao consultar status do gravador:", err);
+      }
+    }
+
+    async function startWebRecording() {
+      const feedback = document.getElementById("recFeedback");
+      feedback.style.color = "var(--text-secondary)";
+      feedback.textContent = "Abrindo sockets UDP e iniciando captura...";
+
+      const payload = {
+        filename: document.getElementById("recFilename").value,
+        vision_ip: document.getElementById("recVisionIp").value.trim(),
+        vision_port: parseInt(document.getElementById("recVisionPort").value, 10),
+        referee_ip: document.getElementById("recRefIp").value.trim(),
+        referee_port: parseInt(document.getElementById("recRefPort").value, 10),
+      };
+
+      try {
+        const res = await fetch("/api/record/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          feedback.style.color = "var(--status-bad)";
+          feedback.textContent = data.error || "Erro ao iniciar gravação.";
+          return;
+        }
+        feedback.style.color = "#4ade80";
+        feedback.textContent = `Capturando pacotes em ${data.path}. Jogue no simulador/campo e clique em Parar quando concluir.`;
+        updateRecorderUIState(data);
+      } catch (err) {
+        feedback.style.color = "var(--status-bad)";
+        feedback.textContent = "Falha de comunicação com o servidor: " + err;
+      }
+    }
+
+    async function stopWebRecording() {
+      const feedback = document.getElementById("recFeedback");
+      feedback.textContent = "Finalizando e compactando log...";
+
+      try {
+        const res = await fetch("/api/record/stop", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          feedback.style.color = "var(--status-bad)";
+          feedback.textContent = data.error || "Erro ao parar gravação.";
+          return;
+        }
+
+        await pollRecorderStatus();
+
+        if (data.vision_packets > 0 && data.path) {
+          feedback.style.color = "#4ade80";
+          feedback.textContent = `Gravação salva: ${data.name} (${data.vision_packets} quadros). Carregando no player...`;
+          await refreshMatchList(data.path);
+          setTimeout(closeRecorderModal, 700);
+        } else {
+          await refreshMatchList();
+          feedback.style.color = "var(--status-warn)";
+          feedback.textContent = `Arquivo encerrado (${data.name}), mas nenhum pacote de visão chegou na porta configurada. Verifique se o SSL-Vision/grSim está transmitindo.`;
+        }
+      } catch (err) {
+        feedback.style.color = "var(--status-bad)";
+        feedback.textContent = "Erro ao finalizar gravação: " + err;
+      }
+    }
 
     // Keyboard telemetry shortcuts (Space = Play/Pause, Arrows = -1s/+1s)
     window.addEventListener("keydown", (e) => {
@@ -1432,7 +1805,7 @@
       switchPrimaryView(compEl.style.display === "flex" ? "player" : "comparator");
     }
 
-    async function refreshMatchList() {
+    async function refreshMatchList(targetPathToSelect = null) {
       try {
         const res = await fetch("/api/matches");
         if (!res.ok) {
@@ -1441,7 +1814,7 @@
         }
         const list = await res.json();
         const sel = document.getElementById("matchSelect");
-        const prevSelected = sel.value;
+        const desiredPath = targetPathToSelect || sel.value;
         sel.innerHTML = "";
 
         if (list.length === 0) {
@@ -1455,12 +1828,12 @@
           opt.value = m.path;
           opt.textContent = `${m.name} (${m.size_mb} MB)`;
           sel.appendChild(opt);
-          if (prevSelected && m.path === prevSelected) selectIndex = idx;
+          if (desiredPath && m.path === desiredPath) selectIndex = idx;
         });
 
         sel.selectedIndex = selectIndex;
         populateComparatorSelects(list);
-        loadSelectedMatch();
+        await loadSelectedMatch();
       } catch (err) {
         console.error("Erro ao listar partidas:", err);
       }
